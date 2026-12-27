@@ -1,0 +1,44 @@
+# 默认只接收明确允许的文本文件。目录可遍历，空目录用 .gitkeep 保留。
+*
+!*/
+!.gitkeep
+!/.gitignore
+!/.gitattributes
+!/.githooks/pre-commit
+!/*.md
+!/docs/**/*.md
+
+# 房屋与清单只收录说明和空白模板，真实信息保留在本地。
+!/house/README.md
+!/house/house.example.yaml
+!/data/README.md
+!/data/*.example.yaml
+!/data/*.example.csv
+
+# 参考案例、授权说明和方案文字需先脱敏。原始文件及工程不入库。
+!/references/**/*.md
+/references/inbox/*.md
+/references/inbox/**/*.md
+!/assets/licenses/**/*.md
+!/blender/designs/**/design.md
+
+# 未来的工具源文件。网页开发开始后再明确允许其源码与依赖清单。
+!/scripts/**/*.py
+!/scripts/**/*.ps1
+!/scripts/**/*.sh
+!/scripts/**/*.md
+!/web/README.md
+
+# 即便后续扩展白名单，也排除常见的本地配置与敏感文件。
+.env
+.env.*
+*.local.*
+*.pem
+*.key
+*.pfx
+*.p12
+**/__pycache__/
+**/.venv/
+**/node_modules/
+**/.DS_Store
+**/Thumbs.db

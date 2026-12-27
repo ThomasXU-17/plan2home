@@ -1,0 +1,18 @@
+# 复制为 house/house.yaml 后在本地填写。相对路径从项目根目录起算。
+# null 表示未知。房间编号与 data/rooms.yaml 保持一致。
+unit: mm
+floorplan: null
+reference_length:
+  from: null
+  to: null
+  value_mm: null
+  source_status: null
+  source_file: null
+coordinates:
+  origin: null
+  zero_elevation_surface: null
+  north_clockwise_from_positive_y_deg: null
+structure_height_mm: null
+finished_clear_height_mm: null
+room_ids: []
+unresolved: []

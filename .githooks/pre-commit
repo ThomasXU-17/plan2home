@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Check the staged blobs, even when the working tree has changed since git add.
+set -euo pipefail
+limit=$((5 * 1024 * 1024))
+git diff --cached --no-renames --name-only --diff-filter=AMT -z |
+while IFS= read -r -d '' path; do
+    if git check-ignore --no-index -q -- "$path"; then
+        printf 'Blocked by .gitignore: %s\n' "$path" >&2
+        exit 1
+    fi
+    size=$(git cat-file -s ":$path")
+    if (( size > limit )); then
+        printf 'Staged file exceeds 5 MiB: %s (%s bytes)\n' "$path" "$size" >&2
+        exit 1
+    fi
+done
