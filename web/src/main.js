@@ -58,15 +58,21 @@ function interrupt() {
   setSpin(false)
   invalidate()
 }
+async function loadFurniture(path) {
+  const res=await fetch(path)
+  if(!res.ok || Number(res.headers.get('content-length'))>MAX_MODEL_BYTES) throw Error()
+  const data=await res.arrayBuffer()
+  if(!data.byteLength || data.byteLength>MAX_MODEL_BYTES) throw Error()
+  return data
+}
 async function loadStudy() {
   try {
-    const [res,{createRenovation}]=await Promise.all([
-      fetch('./study.glb'), import('./viewer/renovation.js'),
+    const [data,{createRenovation,createAuto},extra]=await Promise.all([
+      loadFurniture('./study.glb'), import('./viewer/renovation.js'),
+      __AUTO__ ? loadFurniture('./auto.glb').catch(()=>null) : null,
     ])
-    if(!res.ok || Number(res.headers.get('content-length'))>MAX_MODEL_BYTES) throw Error()
-    const data=await res.arrayBuffer()
-    if(!data.byteLength || data.byteLength>MAX_MODEL_BYTES) throw Error()
-    return studyVersionTree(data,createRenovation)
+    if(__AUTO__ && !extra) toast('未能读取全屋模型，仍可查看书房方案。')
+    return studyVersionTree(data,createRenovation,extra && {buffer:extra,create:createAuto})
   } catch {
     toast('未能读取本机书房模型，装修暂用样板。')
     return versionTree()
@@ -396,6 +402,23 @@ function markVersion(node,source,kind) {
   }
 }
 
+function setupTv(tv) {
+  $('moveTv')?.remove()
+  if(!tv) return
+  const button=document.createElement('button')
+  button.id='moveTv'
+  button.type='button'
+  const label=()=>button.textContent=tv.parked?'推至观影位':'电视归位'
+  label()
+  button.onclick=()=>{
+    interrupt()
+    if(!tv.move(s.pos)) return toast('请先走出电视移动范围，再切换位置。')
+    renderer.updatePlan()
+    label()
+  }
+  $('walkMode').append(button)
+}
+
 function install(group,bytes,source,started,node=null,kind=node?.kind) {
   // 本机预加载的毛坯与内置方案共享坐标，手动选择的外部文件则单独处理。
   const pose=(version || localShell) && node ? {
@@ -407,6 +430,7 @@ function install(group,bytes,source,started,node=null,kind=node?.kind) {
   const nextFit=framing(group,box.getCenter(new Vector3()))
   if(!(nextFit.w>0 && nextFit.h>0 && Number.isFinite(nextFit.w+nextFit.h))) throw new Error('场景范围无效')
   const {center,size,delivery}=renderer.load(group,box)
+  if(__AUTO__) setupTv(group.userData.tv)
   stopTest(true)
   s.center=center;s.size=size
   s.fit=nextFit
@@ -487,16 +511,19 @@ async function boot(){
   }
   try{
     if(__LOCAL__){
-      const study=__STUDY__ && versions.nodes.find(node=>node.id==='quiet-luxury')
-      if(study && new URLSearchParams(location.search).has('study')) {
+      const query=new URLSearchParams(location.search)
+      const auto=__AUTO__ && query.has('auto')
+      const direct=__STUDY__ && (auto || query.has('study')) &&
+        versions.nodes.find(node=>node.id===(auto?'quiet-luxury-auto':'quiet-luxury'))
+      if(direct) {
         try {
-          chooseVersion(study)
-          select('inside',tour.views.findIndex(v=>v.id===5))
+          chooseVersion(direct)
+          select('inside',tour.views.findIndex(v=>v.id===(auto?1:5)))
           applyWalkMode('wide')
           fold(true)
           return
         } catch {
-          toast('无法打开书房方案，已返回本机毛坯。')
+          toast('无法打开“'+direct.label+'”，已返回本机毛坯。')
         }
       }
       const res=await fetch('./shell.glb')

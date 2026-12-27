@@ -49,6 +49,20 @@ test('本机书房从样板分支，切换时复用数据但重建场景，不�
   assert.equal(versionTree().shortcut('renovation').kind,'sample')
 })
 
+test('全屋版本继承书房，装修首次选最新，之后可回到独立的书房方案',()=>{
+  const study=new ArrayBuffer(32), buffer=new ArrayBuffer(64)
+  const tree=studyVersionTree(study,data=>({data}),{buffer,create:(base,extra)=>({base,extra})})
+  const node=tree.shortcut('renovation')
+  assert.equal(node.id,'quiet-luxury-auto')
+  assert.equal(node.label,'装修 02 · 静奢auto')
+  assert.equal(node.parent.id,'quiet-luxury')
+  assert.equal(node.bytes,96)
+  assert.equal(node.create().base,study)
+  assert.equal(node.create().extra,buffer)
+  assert.equal(tree.shortcut('renovation',node.parent.id).create().data,study)
+  assert.equal(versionTree().nodes.length,2)
+})
+
 test('稳定编号连接多级分叉，父版本可独立查看，叶节点互不覆盖',()=>{
   const tree=versionTree([...entries,branch('a21','a2'),branch('a22','a2')].reverse())
   assert.equal(tree.levels,5)

@@ -91,7 +91,8 @@ export function createSettings() {
 export const lights = createSettings()
 
 // 每个灯组共用一个强度。调光只更新 uniform，不增加逐灯阴影和绘制次数。
-const uniforms = {
+export const uniforms = {
+  openLounge:{value:false},
   roomPower:lights.uniform,
   roomEdges:{value:new Float32Array(zones.flatMap(z => z.slice(0,4)))},
   roomCenters:{value:new Float32Array(zones.flatMap(z => z.slice(4,8)))},
@@ -106,6 +107,7 @@ varying vec3 roomNormal;
 varying float lampKind;
 `
 export const shader=`
+uniform bool openLounge;
 uniform vec3 roomPower;
 uniform vec4 roomEdges[12], roomCenters[12], stripEdges[11];
 uniform vec2 roomHeights[12];
@@ -155,6 +157,7 @@ vec3 litSurface(vec3 p,vec3 normalIn,vec3 base,vec3 outdoor,float kind){
   vec3 energy=vec3(0.0);
   // 每个位置仅计算本区的四盏筒灯。门槛取相邻空间的过渡区。
   for(int i=0;i<12;i++){
+    if(openLounge && i==1)continue;
     vec4 b=roomEdges[i];
     float edge=betweenEdges(p.xy,b);
     if(edge< -0.002)continue;
@@ -224,17 +227,18 @@ function inject(source, marker, replacement) {
 }
 
 // 玻璃仍走透明队列，不参与阴影和体素遮蔽。只有与当前反射面吻合的门扇采样镜像。
-function installGlass(m,mirror) {
+function installGlass(m,mirror,openLounge) {
   m.customProgramCacheKey=()=> 'delivery-glass-v1'
   m.onBeforeCompile=s=>{
     const common='varying vec3 glassPoint, glassNormal;\n'
-    Object.assign(s.uniforms,mirror)
+    Object.assign(s.uniforms,mirror,{openLounge})
     s.vertexShader=common+inject(s.vertexShader,'#include <begin_vertex>',`
       #include <begin_vertex>
       glassPoint=position;
       glassNormal=normal;
     `)
     s.fragmentShader=common+`
+      uniform bool openLounge;
       uniform mat4 mirrorMatrix;
       uniform vec4 mirrorPlane;
       uniform sampler2D roomMirror;
@@ -242,7 +246,7 @@ function installGlass(m,mirror) {
       float facing=abs(dot(normalize(glassNormal),normalize(cameraPosition-glassPoint)));
       float rim=pow(1.0-min(1.0,facing),3.0);
       diffuseColor.a=0.073+0.19*rim;
-      if(glassPoint.x>3.4 && abs(glassPoint.z+1.94)<0.05) {
+      if(!openLounge && glassPoint.x>3.4 && abs(glassPoint.z+1.94)<0.05) {
         diffuseColor.a=0.115+0.07*rim;
         outgoingLight*=vec3(0.61,0.79,0.62);
       }
@@ -260,7 +264,8 @@ function installGlass(m,mirror) {
 // fixture 由样板几何提供，0 是受光面，1–3 是对应灯组，4 是暗圈。
 // 保留原先的纹理、遮蔽和程序缓存标识，避免和毛坯或其他材质共用错误的着色器。
 export function installLighting(obj, quality, grain, sun, mirror) {
-  if (obj.name==='glass' && obj.userData.finish && (quality==='high'||quality==='medium'))return installGlass(obj.material,mirror)
+  const layout = obj.parent?.userData.lighting ?? uniforms
+  if (obj.name==='glass' && obj.userData.finish && (quality==='high'||quality==='medium'))return installGlass(obj.material,mirror,layout.openLounge)
   if (!obj.userData.finish || !obj.geometry.attributes.fixture || obj.name==='glass') return
   const m = obj.material
   const surfaceHook = m.onBeforeCompile
@@ -270,7 +275,7 @@ export function installLighting(obj, quality, grain, sun, mirror) {
   m.customProgramCacheKey = () => key+'|delivery-lighting-v1|'+(quality??'basic')
   m.onBeforeCompile = (s,r) => {
     surfaceHook.call(m,s,r)
-    Object.assign(s.uniforms,uniforms)
+    Object.assign(s.uniforms,layout)
     s.vertexShader = varyings+'attribute float fixture;\n'+inject(s.vertexShader,'#include <begin_vertex>',`
       #include <begin_vertex>
       roomPoint=vec3(position.x,-position.z,position.y);

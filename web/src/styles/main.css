@@ -111,6 +111,11 @@ dd{font-variant-numeric:tabular-nums;font-weight:500}
 #walkTitle svg{width:17px}
 #walkMode{top:var(--gap);right:var(--gap);background:#f0f2f5f5;border-radius:13px}
 #walkMode button{font-size:13px;padding:0 14px}
+#walkMode #moveTv{background:#25483d;color:white;min-width:92px;padding:0 9px}
+#walkMode #moveTv:hover{background:#346455}
+@media(min-width:761px) and (max-width:960px){
+  #walkMode #moveTv{position:absolute;right:0;top:calc(100% + 8px)}
+}
 .interior #hint{padding:9px 14px;background:#202b3bcc;border-radius:12px;color:white}
 #joystick{position:absolute;left:25px;bottom:80px;width:106px;height:106px;border-radius:50%;background:#202c4070;border:1px solid #fff8;display:grid;place-items:center;touch-action:none}
 #joystick div{width:42px;height:42px;background:#fffe;border-radius:50%;box-shadow:0 1px 4px #0003}

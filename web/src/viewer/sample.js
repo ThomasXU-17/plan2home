@@ -71,10 +71,10 @@ export function comparisonViews() {
 
 // 样板固定构件的行走边界，沿用主体的 [最小 X, 最小 Z, 最大 X, 最大 Z] 米制坐标。
 // 门扇按当前开启位置估算，斜切的淋浴隔断取外包矩形。
-function decorate(b, tour) {
+function decorate(b, tour, lounge) {
   const parts = fittings(b)
-  buildSurfaces(parts, tour)
-  buildFittings(parts)
+  buildSurfaces(parts, tour, lounge)
+  buildFittings(parts, !!lounge)
   tour.walls.push(
     // 柜体、洁具、开启的门扇
     [10.247, -4.186, 12.545, -3.648],
@@ -96,12 +96,14 @@ function decorate(b, tour) {
     [4.281, -11.436, 5.62, -10.903],
     [5.653, -10.875, 6.186, -10.27],
     [5.653, -11.43, 6.186, -10.876],
-    // 窗前隔断和厨房柜体
-    [3.493, -1.913, 4.485, -1.903],
-    [4.552, -1.913, 5.544, -1.903],
-    [6.67, -1.973, 7.662, -1.963],
-    [6.67, -1.913, 7.662, -1.903],
-    [7.729, -1.913, 8.721, -1.903],
+    // 窗前隔断拆除后，同步释放五扇门的占地。
+    ...(lounge ? [] : [
+      [3.493, -1.913, 4.485, -1.903],
+      [4.552, -1.913, 5.544, -1.903],
+      [6.67, -1.973, 7.662, -1.963],
+      [6.67, -1.913, 7.662, -1.903],
+      [7.729, -1.913, 8.721, -1.903],
+    ]),
     [5.652, -10.27, 6.186, -8.524],
     // 门套两侧，保留开口
     [4.45, -8.526, 4.476, -8.374],
@@ -135,8 +137,8 @@ const colors = {
   sill:0xc3ab91, steel:0xafb4b7, railing:0x81694d, door:0x80543f,
 }
 
-export function createComparison(sample) {
-  const group = sample ? buildHome(decorate) : createHome()
+export function createComparison(sample, lounge) {
+  const group = sample ? buildHome((b,tour)=>decorate(b,tour,lounge)) : createHome()
   group.userData.tour.views = comparisonViews()
   if (sample) for (const mesh of group.children) {
     if (!(mesh.name in colors)) throw new Error('缺少样板材质 ' + mesh.name)

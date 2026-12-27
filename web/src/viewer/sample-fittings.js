@@ -1,6 +1,6 @@
 // 样板 01 的固定柜体、隔断和设备。单位米，X 向右、Y 向图上、Z 向上。
 // 尺寸、分扇与材质按参考画面估算。碰撞边界由漫游数据统一管理。
-export function buildFittings({ box, prism, beam, disc }) {
+export function buildFittings({ box, prism, beam, disc }, openLounge=false) {
   // 柜面横向沿墙展开，深度从背墙向使用者量取。
   function face(direction, back) {
     const xDepth = direction === 'east' || direction === 'west'
@@ -62,7 +62,8 @@ export function buildFittings({ box, prism, beam, disc }) {
 
   // 客厅硬包和侧墙。板缝留空，便于洗墙灯照出分格。
   const living = face('west', 8.80)
-  for (const [a, b] of [[.123, 1.92], [1.96, 3.15], [3.15, 3.97]]) {
+  const panels = openLounge ? [[.123, 3.15], [3.15, 3.97]] : [[.123, 1.92], [1.96, 3.15], [3.15, 3.97]]
+  for (const [a, b] of panels) {
     for (const [z, top] of [[.136, .78], [.78, 1.43], [1.43, 2.08], [2.08, 2.54]]) {
       living('wall', a + .001, b - .001, .004, .022, z + .001, top - .001)
     }
@@ -74,16 +75,18 @@ export function buildFittings({ box, prism, beam, disc }) {
   box('sill', 3.405, 3.437, 1.31, 3.18, .138, 2.58)
 
   // 窗前五扇浅框玻璃，第三扇叠到第四扇内侧，留出中央通道。
-  for (let j = 0; j < 5; j++) {
-    const x = 3.46 + (j === 2 ? 3 : j) * 1.059
-    const y = j === 2 ? 1.968 : 1.908
-    for (const a of [x, x + 1.025]) box('sill', a, a + .033, y - .022, y + .022, .01, 2.544)
-    for (const z of [.007, 2.511]) box('sill', x + .033, x + 1.025, y - .02, y + .02, z, z + .033)
-    box('glass', x + .033, x + 1.025, y - .005, y + .005, .04, 2.511)
-    box('cap', x + .033, x + 1.025, y + .005, y + .006, 1.02, 1.098)
+  if (!openLounge) {
+    for (let j = 0; j < 5; j++) {
+      const x = 3.46 + (j === 2 ? 3 : j) * 1.059
+      const y = j === 2 ? 1.968 : 1.908
+      for (const a of [x, x + 1.025]) box('sill', a, a + .033, y - .022, y + .022, .01, 2.544)
+      for (const z of [.007, 2.511]) box('sill', x + .033, x + 1.025, y - .02, y + .02, z, z + .033)
+      box('glass', x + .033, x + 1.025, y - .005, y + .005, .04, 2.511)
+      box('cap', x + .033, x + 1.025, y + .005, y + .006, 1.02, 1.098)
+    }
+    box('sill', 3.452, 8.775, 1.876, 1.995, 2.54, 2.564)
+    box('railing', 3.452, 8.775, 1.876, 1.995, .005, .009)
   }
-  box('sill', 3.452, 8.775, 1.876, 1.995, 2.54, 2.564)
-  box('railing', 3.452, 8.775, 1.876, 1.995, .005, .009)
 
   // 窗内护栏，顶部和底部为贯通横档。
   function rail(x, X, y, z, top) {

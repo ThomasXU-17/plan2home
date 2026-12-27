@@ -139,7 +139,7 @@ vec3 roomReflection(vec3 p,vec3 r,float rough,float sun,float lamps) {
   float pickets=(1.0-smoothstep(0.0,0.015+min(b,0.045),vertical))*edgeSoft(rail.z,opening.z,top,b);
   bar=max(bar,0.51*pickets+0.44*muntin(rail.z-top,b));
   if(bedroom)bar*=1.0-smoothstep(0.16,0.45,rough);
-  if(living && p.y>1.92 && r.y<0.0) {
+  if(!openLounge && living && p.y>1.92 && r.y<0.0) {
     vec3 door=p+r*((p.y-1.92)/max(-r.y,0.001));
     float frame=min(abs(door.x-5.57),abs(door.x-6.65));
     bar=max(bar,0.57*muntin(frame,0.048)*edgeSoft(door.z,0.01,2.54,0.06));
@@ -323,7 +323,7 @@ vec3 shadeRoom(vec3 p,vec3 n,vec3 base,vec3 outdoor,vec3 direct,float kind,float
   if(p.x>3.79 && p.x<8.81 && p.y<8.41 && n.z>0.9 && p.z<0.02) {
     float side=min(p.x-3.85,8.8-p.x);
     float dim=0.68+0.32*smoothstep(-0.28,1.23,side);
-    dim*=0.79+0.23*smoothstep(1.87,4.28,p.y);
+    if(!openLounge)dim*=0.79+0.23*smoothstep(1.87,4.28,p.y);
     light*=dim;
   }
   if(p.x>8.94 && p.y<4.2 && p.y>0.0 && (rough>0.38 || p.z>2.57)) {
@@ -343,11 +343,11 @@ vec3 shadeRoom(vec3 p,vec3 n,vec3 base,vec3 outdoor,vec3 direct,float kind,float
   }
   if(p.x>3.31 && p.x<8.9 && p.y<3.5 && p.y>0.0) {
     float recess=p2hArea(p.xy,vec4(3.36,1.30,3.78,3.18),0.34);
-    float cove=p2hArea(p.xy,vec4(3.85,0.16,8.77,2.2),0.68);
+    float cove=openLounge?0.0:p2hArea(p.xy,vec4(3.85,0.16,8.77,2.2),0.68);
     bounce*=1.0-0.27*recess*(1.0-abs(n.z))-0.11*cove*max(-n.z,0.0);
     if(n.z>0.8 && p.z<0.02)bounce*=1.0+0.13*cove;
   }
-  if(p.x>3.38 && p.x<8.84 && abs(p.y-1.94)<0.076 && p.z>0.01 && p.z<2.55) {
+  if(!openLounge && p.x>3.38 && p.x<8.84 && abs(p.y-1.94)<0.076 && p.z>0.01 && p.z<2.55) {
     float frame=1.0-smoothstep(0.057,0.076,abs(p.y-1.94));
     if(rough>0.17 && abs(n.y)>0.9)bounce*=mix(vec3(1.0),vec3(0.81,0.76,0.68),frame);
   }
@@ -357,7 +357,7 @@ vec3 shadeRoom(vec3 p,vec3 n,vec3 base,vec3 outdoor,vec3 direct,float kind,float
     if(n.z< -0.9 && p.z>2.45)fill*=0.65;
     if(n.z>0.9 && rough>0.39)fill*=1.25;
     float foyer=p2hArea(p.xy,vec4(2.15,4.7,3.75,5.17),0.18);
-    float lounge=p2hArea(p.xy,vec4(3.38,0.06,8.84,2.34),0.83);
+    float lounge=openLounge?0.0:p2hArea(p.xy,vec4(3.38,0.06,8.84,2.34),0.83);
     float dining=p2hArea(p.xy,vec4(3.8,6.37,7.69,8.45),0.14);
     fill*=1.0-max(max(foyer,dining),lounge*0.85);
     light+=base*vec3(1.0,0.944,0.826)*fill*(1.0-metal);

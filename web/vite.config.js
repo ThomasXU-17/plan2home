@@ -8,11 +8,14 @@ export default defineConfig(({ mode }) => {
   if (local && process.env.GITHUB_ACTIONS) throw new Error('GitHub Actions 仅构建公开版')
   const study = new URL('./public/models/renovation/study.glb', import.meta.url)
   const hasStudy = local && existsSync(study)
+  const auto = new URL('./public/models/renovation/auto.glb', import.meta.url)
+  const hasAuto = hasStudy && existsSync(auto)
   return {
     base: './',
     publicDir: false, // 此目录包含私有文件。构建和开发服务器都禁止整目录复制。
     envPrefix: 'PLAN2HOME_PUBLIC_',
-    define: { __LOCAL__: JSON.stringify(local), __STUDY__: JSON.stringify(hasStudy), __VERSION__: JSON.stringify(version) },
+    define: { __LOCAL__: JSON.stringify(local), __STUDY__: JSON.stringify(hasStudy),
+      __AUTO__: JSON.stringify(hasAuto), __VERSION__: JSON.stringify(version) },
     server: { host: '127.0.0.1', fs: { deny: ['**/public/**', '**/.env*', '**/.git/**'] } },
     plugins: local ? [{
       name: 'local-models',
@@ -24,6 +27,7 @@ export default defineConfig(({ mode }) => {
         const source = readFileSync(new URL('./public/models/common/shell.glb', import.meta.url))
         this.emitFile({ type: 'asset', fileName: 'shell.glb', source })
         if (hasStudy) this.emitFile({ type: 'asset', fileName: 'study.glb', source: readFileSync(study) })
+        if (hasAuto) this.emitFile({ type: 'asset', fileName: 'auto.glb', source: readFileSync(auto) })
       },
     }] : [],
     build: {

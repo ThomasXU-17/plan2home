@@ -105,7 +105,7 @@ function finish(obj, ao, grain, uv, quality) {
 }
 
 // 从行走边界合成一个剖面网格。俯视时不显示洞口过梁，保留可通行的缺口。
-function section(walls) {
+function sectionGeometry(walls) {
   const positions=[], colors=[]
   for (const [l,t,r,b] of walls) {
     const d=Math.min(r-l,b-t)
@@ -119,7 +119,7 @@ function section(walls) {
   const geom=new BufferGeometry()
   geom.setAttribute('position',new Float32BufferAttribute(positions,3))
   geom.setAttribute('color',new Float32BufferAttribute(colors,3))
-  return new Mesh(geom,new MeshBasicMaterial({vertexColors:true}))
+  return geom
 }
 
 // 画布和阴影按档限额，触屏使用较小预算。纹理只为当前画质生成。
@@ -218,7 +218,7 @@ export function makeWorld(canvas) {
     const span=nextSize*1.55
     const {tour}=group.userData
     try {
-      next.planWalls=section(tour.walls)
+      next.planWalls=new Mesh(sectionGeometry(tour.walls),new MeshBasicMaterial({vertexColors:true}))
       group.add(next.planWalls)
       next.delivery=group.children.some(o=>o.userData.finish)
       next.ao=next.delivery ? null : shadeMap(tour,origin.x,origin.z,span,false)
@@ -318,5 +318,11 @@ export function makeWorld(canvas) {
     gpu.render(scene,cam)
     return {cam,calls:gpu.info.render.calls+extraCalls,tris:gpu.info.render.triangles+extraTris}
   }
-  return {load,resize,draw}
+  function updatePlan() {
+    const {planWalls,model}=current
+    planWalls.geometry.dispose()
+    planWalls.geometry=sectionGeometry(model.userData.tour.walls)
+    gpu.shadowMap.needsUpdate=true
+  }
+  return {load,resize,draw,updatePlan}
 }

@@ -14,7 +14,7 @@ function rounded(x, X, y, Y, radius) {
   return points
 }
 
-function ceilings({ box, prism, disc, ring }) {
+function ceilings({ box, prism, disc, ring }, lounge) {
   // 统一归入顶板批次。发光面单独标记，鸟瞰时整个批次隐藏。
   function downlight(x, y, h, trim, core, depth) {
     disc('ceiling', x, y, trim, h - depth, h, 1, 4)
@@ -31,8 +31,11 @@ function ceilings({ box, prism, disc, ring }) {
       for (const v of [y+margin+.32, Y-margin-.32]) downlight(u, v, 2.749, .036, .022, .011)
     }
   }
-  cove(3.852, 8.798, 1.951, 8.398, .315) // 客餐厅
-  cove(3.852, 8.798, .103, 1.947, .16)   // 临窗区
+  if (lounge) cove(...lounge)
+  else {
+    cove(3.852, 8.798, 1.951, 8.398, .315) // 客餐厅
+    cove(3.852, 8.798, .103, 1.947, .16)   // 临窗区
+  }
   cove(.104, 3.295, 1.504, 4.496)        // 下侧次卧
   cove(9.005, 12.595, .713, 4.196)       // 主卧
   cove(6.403, 8.797, 8.505, 11.443)      // 书房
@@ -155,8 +158,8 @@ function boards(box, id, outline) {
   }
 }
 
-export function buildSurfaces({ box, prism, disc, ring }, tour) {
-  ceilings({ box, prism, disc, ring })
+export function buildSurfaces({ box, prism, disc, ring }, tour, lounge) {
+  ceilings({ box, prism, disc, ring }, lounge)
   // 复用毛坯墙段与门洞。这里只读取毫米尺寸，不生成第二套墙或行走边界。
   const walls = []
   buildWalls({

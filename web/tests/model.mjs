@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { Raycaster, Vector3 } from 'three'
+import { blocked } from '../src/viewer/controls.js'
+import { uniforms } from '../src/viewer/lighting.js'
 import { loadModel, MAX_MODEL_BYTES } from '../src/viewer/model.js'
-import { createRenovation } from '../src/viewer/renovation.js'
+import { createRenovation, createAuto } from '../src/viewer/renovation.js'
 import { createComparison } from '../src/viewer/sample.js'
 
 // 人工构造单三角形，不读取本地住宅模型。
@@ -134,4 +137,123 @@ test('装修拒绝跨房间几何、错误基准、阻塞机位及外链', () =>
     (_,data,tour)=>{tour.walls.push([8,-9,8.4,-8.6])},
     doc=>{doc.images=[]},
   ]) assert.throws(()=>createRenovation(interior(edit)),/装修副本|模型格式/)
+})
+
+function extra(edit=()=>{}) {
+  const base = createComparison(true).userData.tour
+  return sample((doc,bin,tour)=>{
+    for (const list of [doc.nodes,doc.meshes,doc.materials]) list[0].name='linen-05'
+    tour.floors=base.floors.reverse()
+    for (const floor of tour.floors) floor.polygon.reverse()
+    tour.views=base.views.reverse()
+    tour.views.at(-1).name='全屋测试'
+    tour.walls=[[5,-3.1,5.2,-3]]
+    new Float32Array(bin,0,9).set([5,1,-3.1, 5.2,1,-3.1, 5,1,-3])
+    Object.assign(doc.accessors[0],{min:[5,1,-3.1],max:[5.2,1,-3]})
+    edit(doc,bin,tour)
+  })
+}
+
+const partition = [
+  [3.493,-1.913,4.485,-1.903], [4.552,-1.913,5.544,-1.903],
+  [6.67,-1.973,7.662,-1.963], [6.67,-1.913,7.662,-1.903], [7.729,-1.913,8.721,-1.903],
+]
+
+test('全屋仅撤下五扇窗前隔断的占地，按机位编号更新导航，原方案不受影响',async()=>{
+  const study=interior(), addition=extra()
+  const group=createAuto(study,addition)
+  const {walls,views,floors}=group.userData.tour
+  const previous=createRenovation(study).userData.tour
+  const isDoor=w=>partition.some(door=>door.every((v,i)=>v===w[i]))
+  assert.deepEqual(previous.walls.filter(isDoor),partition)
+  assert.deepEqual(walls.slice(0,-1),previous.walls.filter(w=>!isDoor(w)))
+  for(const [x,z,X,Z] of partition) {
+    assert.equal(blocked(previous.walls,(x+X)/2,(z+Z)/2),true)
+    assert.equal(blocked(walls,(x+X)/2,(z+Z)/2),false)
+  }
+  assert.deepEqual(floors,previous.floors)
+  assert.deepEqual(views.map(v=>v.id),previous.views.map(v=>v.id))
+  assert.equal(views[0].name,'全屋测试')
+  assert.notEqual(previous.views[0].name,views[0].name)
+  assert.equal(group.getObjectByName('east-03').castShadow,false)
+  assert.equal(group.getObjectByName('linen-05').castShadow,true)
+  assert.equal(group.userData.tv,undefined)
+  await assert.rejects(loadModel(addition),/模型格式/)
+})
+
+test('只有全屋方案打通临窗区，保留外窗护栏，吊顶与筒灯统一',()=>{
+  const whole=createAuto(interior(),extra())
+  const sample=createComparison(true), study=createRenovation(interior())
+  const probe=(model,x,h,z,dy,dz,reach)=>new Raycaster(
+    new Vector3(x,h,z),new Vector3(0,dy,dz),0,reach).intersectObject(model,true)
+  for (const model of [whole,sample,study]) {
+    const open=model===whole
+    for (const [x,h,name] of [[4,1,'glass'],[5,1,'glass'],[7,1,'glass'],[8,1,'glass'],
+      [4,1.05,'cap'],[4.53,1,'sill'],[4,2.55,'sill'],[4,.006,'railing']]) {
+      const hits=probe(model,x,h,-1.8,0,-1,.23)
+      assert.equal(hits.some(hit=>hit.object.name===name),!open,name)
+      if (x===7) assert.equal(hits.length,open?0:2)
+    }
+    const outer=probe(model,5,1.13,-.25,0,1,.39)
+    for(const name of ['glass','seal'])assert.ok(outer.some(hit=>hit.object.name===name))
+    const top=probe(model,6.1,2.2,-1.94,1,0,1).find(hit=>hit.object.name==='ceiling')
+    assert.ok(Math.abs(top.point.y-(open?2.749:2.545))<.001)
+    const layout=model.userData.lighting ?? uniforms
+    assert.equal(layout.openLounge.value,open)
+    const [x,X,y,Y]=layout.roomCenters.value
+    assert.ok(Math.abs(y-(open?.738:2.586))<.001)
+    for(const u of [x,X])for(const v of [y,Y]) {
+      const hit=probe(model,u,2.69,-v,1,0,.07)[0]
+      assert.equal(hit.object.geometry.attributes.fixture.getX(hit.face.a),1)
+    }
+  }
+})
+
+function screen(edit=()=>{}) {
+  return extra((doc,bin,tour)=>{
+    for (const list of [doc.nodes,doc.meshes,doc.materials]) list[0].name='tvplain-05'
+    edit(tour)
+  })
+}
+
+test('移动电视切换占地和网格时避开行人，往返不累积位移',()=>{
+  const group=createAuto(interior(),screen())
+  const {tv,tour}=group.userData
+  const mesh=group.getObjectByName('tvplain-05')
+  const wall=tour.walls.at(-1)
+  const origin=wall.slice()
+  assert.equal(tv.parked,false)
+  assert.equal(tv.move({x:4.72,z:-3.05}),false)
+  assert.deepEqual(wall,origin)
+  assert.equal(mesh.position.x,0)
+  assert.equal(tv.move({x:6,z:-3.05}),true)
+  assert.equal(tv.parked,true)
+  assert.equal(mesh.position.x,-.75)
+  assert.deepEqual(wall,[4.25,-3.1,4.45,-3])
+  assert.equal(tv.move({x:5.1,z:-3.05}),false)
+  assert.equal(tv.parked,true)
+  assert.equal(tv.move({x:6,z:-3.05}),true)
+  assert.equal(mesh.position.x,0)
+  assert.deepEqual(wall,origin)
+})
+
+test('移动电视须匹配唯一的占地，停放位置和途中均不能撞到现有设施',()=>{
+  const study=interior()
+  for (const edit of [
+    t=>{t.walls[0][0]-=.3},
+    t=>t.walls.push(t.walls[0].slice()),
+    t=>t.walls.push([4.7,-3.1,4.8,-3]),
+    t=>{t.views.at(-1).position=[4.3,1.56,-3.05]},
+  ]) assert.throws(()=>createAuto(study,screen(edit)),/装修副本/)
+})
+
+test('全屋拒绝缺失空间、机位错配、阻塞机位、越界几何与书房活动帘材质',()=>{
+  const study=interior()
+  for (const edit of [
+    (_,bin,t)=>t.floors.pop(),
+    (_,bin,t)=>{t.views[0].roomId='R04'},
+    (_,bin,t)=>{t.walls.push([4,-8,5,-7])},
+    (_,bin)=>{new Float32Array(bin)[0]=90},
+    doc=>{for (const list of [doc.nodes,doc.meshes,doc.materials]) list[0].name='east-05'},
+  ]) assert.throws(()=>createAuto(study,extra(edit)),/装修副本|模型格式/)
 })
