@@ -2,8 +2,9 @@ import './styles/main.css'
 import { Vector3 } from 'three'
 import { makeWorld } from './viewer/world.js'
 import { loadModel, MAX_MODEL_BYTES } from './viewer/model.js'
-import { controls } from './viewer/controls.js'
+import { controls, setWalkMode } from './viewer/controls.js'
 import { icon, roomIcon } from './components/icons.js'
+import { sunPanel } from './components/sun-panel.js'
 import { createHome } from './viewer/home.js'
 
 const $=id=>document.getElementById(id)
@@ -55,7 +56,12 @@ function interrupt() {
   setSpin(false)
   invalidate()
 }
+const sunlight=sunPanel(day=>{
+  s.daylight=day
+  invalidate()
+},interrupt)
 const input=controls(canvas,$('joystick'),s,interrupt,()=>select(s.mode,active),()=>{
+  if(!$('sunPanel').hidden) return sunlight.close(true)
   if(sampling) return stopTest(true)
   if(!$('metrics').hidden) return panel(false)
   if (s.mode==='inside') select('orbit')
@@ -107,6 +113,10 @@ function hints() {
       [['pan','拖动平移'],['scroll','滚轮缩放']]
   $('hint').innerHTML=items.map(([k,t])=>'<span>'+icon(k)+t+'</span>').join('')
 }
+function applyWalkMode(mode) {
+  setWalkMode(s,tour.views[active],mode)
+  for(const button of all('[data-walk]')) toggle(button,button.dataset.walk===s.walkMode)
+}
 function select(mode,id=active) {
   if(!tour) return
   interrupt()
@@ -121,7 +131,7 @@ function select(mode,id=active) {
     const delta=new Vector3(...view.target).sub(s.pos).normalize()
     s.yaw=Math.atan2(-delta.x,-delta.z)
     s.pitch=Math.asin(delta.y)
-    s.fov=view.fov
+    applyWalkMode()
     text('current',view.name)
   } else {
     s.pos.copy(mode==='plan'?s.center:s.fit.center)
@@ -131,10 +141,12 @@ function select(mode,id=active) {
   }
   if(before!==mode || small.matches) fold(small.matches || manualFold)
   show('walkTitle',interior)
+  show('walkMode',interior)
   show('joystick',interior&&(touch.matches||small.matches))
   show('tag',!interior)
   show('turn',mode!=='plan')
   show('light',mode!=='plan')
+  if(mode==='plan') sunlight.close()
   show('labels',!interior&&labels)
   for(const button of all('nav button')) toggle(button,button.dataset.mode===mode)
   for(const [i,button] of all('#roomList button').entries()) toggle(button,interior&&active===i)
@@ -259,6 +271,11 @@ document.addEventListener('visibilitychange',()=>{
   } else invalidate()
 })
 for(const el of all('nav button')) el.onclick=()=>select(el.dataset.mode)
+for(const el of all('[data-walk]')) el.onclick=()=>{
+  if(s.walkMode===el.dataset.walk) return
+  interrupt()
+  applyWalkMode(el.dataset.walk)
+}
 for(const el of all('[data-q]')) el.onclick=()=>{
   stopTest(true)
   quality=el.dataset.q
@@ -276,7 +293,6 @@ $('tag').onclick=()=>{
   toggle($('tag'),labels)
   invalidate()
 }
-$('light').onclick=()=>{stopTest(true);renderer.light();invalidate()}
 $('turn').onclick=()=>{stopTest(true);setSpin(!orbiting)}
 $('prev').onclick=()=>select('inside',active-1)
 $('next').onclick=()=>select('inside',active+1)

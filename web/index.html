@@ -48,6 +48,10 @@
     <span id="current"></span>
     <button id="next" data-i="right" title="下一个机位" aria-label="下一个机位"></button>
   </div>
+  <div id="walkMode" class="surface seg" role="group" aria-label="室内视角" hidden>
+    <button data-walk="natural" title="27 mm 镜头，步速 1.15 米/秒">自然漫游</button>
+    <button data-walk="wide" title="原机位广角镜头，步速 1.85 米/秒">广角展示</button>
+  </div>
   <div class="tools">
     <div class="surface stack">
       <button data-i="plus" id="in" title="放大" aria-label="放大"></button>
@@ -58,9 +62,29 @@
     <div class="surface stack">
       <button data-i="tag" id="tag" title="空间标注" aria-label="空间标注" aria-pressed="true"></button>
       <button data-i="turn" id="turn" title="自动旋转" aria-label="自动旋转" aria-pressed="false"></button>
-      <button data-i="sun" id="light" title="切换光照方向" aria-label="切换光照方向"></button>
+      <button data-i="sun" id="light" title="日照模拟" aria-label="日照模拟" aria-expanded="false" aria-controls="sunPanel"></button>
     </div>
   </div>
+  <section id="sunPanel" class="surface" aria-label="日照模拟" hidden>
+    <div class="section-title">日照模拟<small id="sunCity"></small>
+      <button id="closeSun" data-i="close" aria-label="关闭日照面板"></button>
+    </div>
+    <div class="seg" id="seasons" role="group" aria-label="季节"></div>
+    <div class="seg" id="periods" role="group" aria-label="时段"></div>
+    <div class="sun-chart">
+      <div class="sun-date"><span id="sunDate"></span><span>北京时间</span></div>
+      <svg viewBox="0 0 256 64" aria-hidden="true">
+        <path d="M0 57 H256" stroke="#c3cfdb"/>
+        <path id="sunTrack" fill="none" stroke="#ce9749" stroke-width="1.6" stroke-dasharray="4 3"/>
+        <path id="sunDrop" stroke="#dc9834" stroke-dasharray="2 2"/>
+        <circle id="sunPoint" r="5.5" fill="#ffa61b" stroke="white" stroke-width="1.5"/>
+      </svg>
+      <div class="sun-angles" aria-live="polite">
+        <span>高度角 <b id="altitude"></b></span><span>方位角 <b id="azimuth"></b></span>
+      </div>
+    </div>
+    <p>暂按图上为北，未计周边建筑和树木遮挡。</p>
+  </section>
   <div id="hud" class="surface">
     <button id="stats" data-i="activity" aria-expanded="false"><span>渲染性能</span><b id="live">准备中</b><span data-i="up"></span></button>
   </div>
@@ -89,9 +113,12 @@
   <h3>全屋鸟瞰与平面俯视</h3>
   <p>左键拖动旋转，右键拖动平移，滚轮缩放。俯视时直接拖动平移。触屏双指可缩放和平移，按 R 复位。</p>
   <h3>室内漫游</h3>
+  <p>默认使用自然漫游，步速较慢。点右上角的广角展示可在原地看得更广。切换会重置缩放，换房时保留所选模式。</p>
   <p>点击空间标注或导航列表进入室内。拖动环顾，W A S D 或方向键移动，手机用左下角摇杆。按 Esc 返回鸟瞰。</p>
   <h3>户型与本地模型</h3>
   <p>毛坯房依据交付前图纸搭建，部分尺寸为估算，不能用于施工。也可打开 Plan2Home 导出的 GLB，文件仅在浏览器内读取，刷新后回到初始户型。</p>
+  <h3>日照模拟</h3>
+  <p>点太阳选择季节和时段。曲线表示当天太阳高度的变化，方位角从正北顺时针计算。傍晚时刻随季节调整。切换机位会保留日照设置。</p>
   <h3>渲染性能</h3>
   <p>左下角可切换精度或测速。测试时请让网页保持在前台，结果受设备与刷新率影响。</p>
 </dialog>

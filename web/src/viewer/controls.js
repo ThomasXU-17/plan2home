@@ -1,4 +1,12 @@
 import { Vector3, MathUtils } from 'three'
+import { verticalFov } from './tour.js'
+
+// 切换镜头只改变视野和走速，保留行走后的位置、眼高与朝向。
+export function setWalkMode(s, view, mode = s.walkMode ?? 'natural') {
+  s.walkMode = mode
+  s.fov = mode === 'wide' ? view.fov : verticalFov(27)
+  s.walkSpeed = mode === 'wide' ? 1.85 : 1.15
+}
 
 export function blocked(walls,x,z,r=.18) {
   for (const [l,t,right,b] of walls) {
@@ -100,7 +108,7 @@ export function controls(canvas,stick,s,refresh,reset,leave) {
     const active=(a,b)=>Number(keys.has(a)||keys.has(b))
     const x=active('KeyD','ArrowRight')-active('KeyA','ArrowLeft')+joyX
     const z=active('KeyS','ArrowDown')-active('KeyW','ArrowUp')+joyZ
-    const v=new Vector3(x,0,z).clampLength(0,1).multiplyScalar(dt*1.85)
+    const v=new Vector3(x,0,z).clampLength(0,1).multiplyScalar(dt*s.walkSpeed)
     const c=Math.cos(s.yaw), sn=Math.sin(s.yaw)
     move(s,v.x*c+v.z*sn,v.z*c-v.x*sn,walls)
     return true

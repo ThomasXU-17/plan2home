@@ -55,6 +55,20 @@ canvas:active{cursor:grabbing}
 .stack i{height:1px;margin:2px 6px;background:var(--line)}
 .stack button{height:38px;width:38px}
 .stack button[aria-pressed=true]{color:var(--blue);background:var(--pale)}
+#light[aria-expanded=true]{color:#a65b08;background:#fff1d6}
+#sunPanel{right:calc(var(--gap) + 62px);top:50%;translate:0 -50%;width:min(300px,calc(100% - 85px));max-height:calc(100% - 2*var(--gap));overflow:auto;padding:0 15px 13px;z-index:3;box-shadow:0 6px 28px #17273926}
+#sunCity{font-size:12px;color:var(--gray);font-weight:400}
+#sunPanel .seg{margin-bottom:10px}
+#sunPanel .seg button{padding:0 4px;flex:1;min-height:31px;font-size:13px}
+#sunPanel #periods button{flex-direction:column;gap:0;padding:4px 0;font-variant-numeric:tabular-nums}
+#periods small{font-size:11px;font-weight:400}
+.sun-chart{background:linear-gradient(#ebf4ff,#fff6e4 68%,#fff9ef);border-radius:10px;padding:10px 10px 9px}
+.sun-date,.sun-angles{display:flex;align-items:center;justify-content:space-between;color:#586879;font-size:12px}
+.sun-chart svg{display:block;width:100%;height:auto}
+#sunPoint{filter:drop-shadow(0 0 4px #ffab27)}
+.sun-angles b{font-weight:600;color:#4d3821;font-variant-numeric:tabular-nums}
+#sunPanel p{margin:10px 0 0;color:var(--gray);font-size:12px;line-height:1.6}
+@media(min-width:961px){body:not(.interior) main:has(#sunPanel:not([hidden])) #stage{right:calc(350px + var(--gap))}}
 #hud,#metrics{bottom:var(--gap);left:var(--gap);border-radius:12px}
 #stats{font-size:13px;min-height:42px;padding:0 11px;gap:8px}
 #stats>svg{color:#009370;width:18px}
@@ -77,6 +91,8 @@ dd{font-variant-numeric:tabular-nums;font-weight:500}
 #walkTitle{top:var(--gap);left:50%;translate:-50%;align-items:center;display:flex;padding:4px;gap:12px;border-radius:13px;font-weight:600}
 #walkTitle button{height:32px}
 #walkTitle svg{width:17px}
+#walkMode{top:var(--gap);right:var(--gap);background:#f0f2f5f5;border-radius:13px}
+#walkMode button{font-size:13px;padding:0 14px}
 .interior #hint{padding:9px 14px;background:#202b3bcc;border-radius:12px;color:white}
 #joystick{position:absolute;left:25px;bottom:80px;width:106px;height:106px;border-radius:50%;background:#202c4070;border:1px solid #fff8;display:grid;place-items:center;touch-action:none}
 #joystick div{width:42px;height:42px;background:#fffe;border-radius:50%;box-shadow:0 1px 4px #0003}
@@ -103,6 +119,10 @@ dialog::backdrop{background:#141e3352;backdrop-filter:blur(3px)}
   #drawer,#rooms{top:62px}
   #drawer{height:36px;padding:0 10px;font-size:12px}
   #walkTitle{top:62px;font-size:12px;translate:0;left:auto;right:12px;gap:2px;padding:0}
+  #walkMode{top:107px;right:12px;padding:3px}
+  #walkMode button{min-height:30px;font-size:12px;padding:0 10px}
+  #sunPanel{top:auto;bottom:var(--gap);translate:none;right:64px;max-height:calc(100% - 72px);padding-inline:10px}
+  #sunPanel .section-title{height:42px}
   .stack{padding:3px;gap:0}
   .stack button{height:34px;width:34px}
   .tools{top:auto;bottom:var(--gap);gap:9px;translate:none}

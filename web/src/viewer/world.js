@@ -1,5 +1,5 @@
 import {
-  Scene, OrthographicCamera, PerspectiveCamera, Vector3, Box3, Color, DirectionalLight,
+  Scene, OrthographicCamera, PerspectiveCamera, Vector3, Box3, Color, DirectionalLight, DoubleSide,
   HemisphereLight, Mesh, PlaneGeometry, MeshLambertMaterial, MeshBasicMaterial, CanvasTexture,
   ShadowMaterial, WebGLRenderer, PCFShadowMap, RepeatWrapping, DataTexture, RGBAFormat,
   SRGBColorSpace, MathUtils, LinearFilter, LinearMipmapLinearFilter, BufferGeometry, Float32BufferAttribute
@@ -71,6 +71,8 @@ function finish(obj, ao, grain, uv) {
   obj.material = m
   obj.castShadow = !glass
   obj.receiveShadow = !glass
+  // 接缝也从入射侧挡光，避免低角度阳光沿墙与顶板交界处漏入。
+  if (name === 'wall' || name === 'ceiling') m.shadowSide = DoubleSide
   if (!['floor','wet','terrace','wall','ceiling'].includes(name)) return
   m.onBeforeCompile = s => {
     s.uniforms.shadeMap = {value:ao}
@@ -135,13 +137,24 @@ export function makeWorld(canvas) {
   shadow.rotation.x = base.rotation.x = -Math.PI/2
   scene.add(sun, sun.target, hemi, base, shadow)
   const center = new Vector3(), tex = grainMap()
-  let model, planWalls, ao, map, size, lighting = 0, inside = false, savedMode, width, height
+  let model, planWalls, ao, map, size, savedLight, savedMode, width, height
   const sky = new Color(0xf8fcff)
-  function light(id) {
-    lighting = id
-    const [dx,dz] = [[.44,.58],[-.72,.32],[.2,-.6]][id]
-    sun.position.set(dx,inside ? .72 : 1.25,dz).multiplyScalar(size).add(center)
+  function light(day, mode) {
+    // 同一束阳光照向鸟瞰与室内。色温和天空补光为晴天视觉近似。
+    const plan = mode === 'plan'
+    const noon = MathUtils.smoothstep(day.altitude, 3, 53)
+    const evening = day.period === 2
+    sun.position.fromArray(day.direction).multiplyScalar(size * 1.5).add(center)
     sun.target.position.copy(center)
+    sun.color.setHex(evening ? 0xffa75b : 0xffcc8a).lerp(new Color(0xfff6e7),noon)
+    sun.intensity = plan || day.altitude <= 0 ? 0 : (2.5 + 1.25 * noon)
+    sky.setHex(evening ? 0xffdbb3 : 0xfff1d8).lerp(new Color(0xe2f2ff),noon)
+    hemi.color.setHex(evening ? 0xffe4ce : 0xfff1dd).lerp(new Color(0xe6f1ff),noon)
+    hemi.intensity = (mode === 'inside' ? 1.49 : 1.76) + .59 * noon
+    if(plan) {
+      hemi.color.setHex(0xf9fbff)
+      hemi.intensity = 3.05
+    }
     gpu.shadowMap.needsUpdate = true
   }
   function load(group) {
@@ -174,7 +187,6 @@ export function makeWorld(canvas) {
     const rad = .84*size
     Object.assign(sun.shadow.camera,{left:-rad,right:rad,top:rad,bottom:-rad,near:.08,far:size*4})
     sun.shadow.camera.updateProjectionMatrix()
-    light(0)
     savedMode = null
     return {center:center.clone(), size, box}
   }
@@ -186,19 +198,22 @@ export function makeWorld(canvas) {
     gpu.setDrawingBufferSize(w,h,ratio)
   }
   function draw(s) {
-    inside = s.mode === 'inside'
+    const inside = s.mode === 'inside'
     if (savedMode !== s.mode) {
       const plan = s.mode==='plan'
       base.visible = !inside
       shadow.visible = !inside && !plan
       for(const obj of model.children) {
         obj.visible = plan ? (obj===planWalls || ['slab','floor','wet','terrace'].includes(obj.name)) :
-          obj!==planWalls && (obj.name!=='ceiling'||inside)
+          obj!==planWalls
+        // 鸟瞰隐藏顶板的颜色和深度，仍让它在阴影贴图中挡光。
+        if(obj.name==='ceiling') obj.material.colorWrite = obj.material.depthWrite = inside
       }
       scene.background = inside ? sky : null
-      hemi.intensity = inside ? 2.17 : 2.02
-      sun.intensity = inside ? 3.65 : 1.95
-      light(lighting)
+    }
+    if(savedMode !== s.mode || savedLight !== s.daylight) {
+      light(s.daylight, s.mode)
+      savedLight = s.daylight
       savedMode = s.mode
     }
     const cam = inside ? eye : ortho
@@ -218,5 +233,5 @@ export function makeWorld(canvas) {
     gpu.render(scene,cam)
     return {cam, calls:gpu.info.render.calls, tris:gpu.info.render.triangles}
   }
-  return {load,resize,draw, light:()=>light((lighting+1)%3)}
+  return {load,resize,draw}
 }

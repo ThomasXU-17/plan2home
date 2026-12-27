@@ -13,11 +13,13 @@ function room(id, name, path) {
   return { id, name, polygon, center: [sx/(3*mass),sz/(3*mass)] }
 }
 
+// 沿用 Blender 室内相机的 36 mm 传感器宽度和 1.6 画幅宽高比。
+export const verticalFov = lens => 2*Math.atan(36/(2*lens*1.6))*180/Math.PI
+
 // 视点、目标点与焦距沿用室内相机，渲染坐标为 X 向右、Y 向上、Z 向观察者。
 const world = ([x,y,h]) => [x,h,-y]
 function camera(id, roomId, name, eye, lookAt, lens) {
-  const fov = 2*Math.atan(36/(2*lens*1.6))*180/Math.PI
-  return { id, roomId, name, position: world(eye), target: world(lookAt), fov }
+  return { id, roomId, name, position: world(eye), target: world(lookAt), fov: verticalFov(lens) }
 }
 
 export function makeTour() {
