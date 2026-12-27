@@ -1,6 +1,6 @@
 # Blender 建模约定
 
-本页指导后续建模。v0.0.1 尚未创建任何 Blender 工程。
+v0.2.0 毛坯基准工程为 `blender/architecture/shell.blend`。本机的 `house/annotations/shell-review.md` 记录视角、坐标、校核结果和估算项。
 
 ## 尺寸与坐标
 
@@ -11,9 +11,9 @@
 
 ## 工程关系
 
-| 计划路径 | 内容与依赖 |
+| 工程路径 | 内容与依赖 |
 | --- | --- |
-| `blender/architecture/shell.blend` | 固定墙体、楼板、梁柱、洞口和设备位置。门窗复杂后可拆到 `openings.blend` |
+| `blender/architecture/shell.blend` | 已有墙体、楼板、洞口、暂估门窗与栏杆。顶板独立。梁柱和设备定位待核实后再加 |
 | `blender/common/` | 各方案使用的相机与环境灯光，保持可重复对比 |
 | `blender/designs/<方案编号>/main.blend` | 通过 Blender Link 关联建筑主体，组织该方案的可变内容 |
 | `blender/designs/<方案编号>/rooms/` | 早期用集合管理；文件复杂后再拆房间，保持共同坐标。避免总装与房间互相引用 |

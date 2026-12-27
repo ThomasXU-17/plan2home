@@ -2,7 +2,11 @@
 
 从一张平面图开始，用 Blender 按实际尺寸还原住宅，比较家具布局、装修材料和光照。后续计划支持在浏览器中逐房间漫游，对照不同方案。
 
-**v0.0.1 · 项目初始化**　已建立目录、资料模板、协作规范和后续路线。当前没有真实户型、Blender 模型、渲染图或可运行的网页。
+**v0.2.0 · 首版毛坯房已建好**　工程沿用 v0.1.0 的图纸和暂估值。房屋尚未交付，实测记录为空。家具布局、装修方案和网页尚未开始。
+
+在本机打开 `blender/architecture/shell.blend`，通过场景选择器切换全屋鸟瞰、室内漫游和户型平面。直接看图可打开 `renders/previews/v0.2.0/`。操作、机位、叠图和待核项见 `house/annotations/shell-review.md`。工程、预览和这些本地记录不随 Git 克隆。
+
+本地打开 `house/annotations/plan-review.md` 可查看采用依据并进入可修订的 Excel 尺寸表。表格路径也记录在 `house/house.yaml` 的 `working_dimensions.file` 中。交付后可使用 `house/annotations/site-check.pdf` 和 `house/measurements/site-check.csv`。这些资料不随 Git 克隆。
 
 [项目路线](docs/roadmap.md) · [居住需求](docs/requirements.md) · [户型资料](house/README.md) · [装修参考](references/README.md) · [存储与恢复](docs/storage.md) · [协作约定](AGENTS.md)
 
@@ -16,7 +20,7 @@
 | 对生活方式和收纳的要求 | [需求表](docs/requirements.md) | 分清必须满足、希望满足和可以舍弃的功能，私人细节放本地 |
 | 选中的装修思路 | [方案模板](blender/designs/_template/design.md) | 记录参考案例编号、空间限制和需要对比的变化 |
 
-第一步建议准备一张户型图和一条可核对的实际长度。缺少的尺寸可以留空。只有估算值的地方要保留标记。
+交付前使用带来源的暂定尺寸。交付后先核对两条相互垂直、端点明确的实际长度，再逐项修订。原始读数和未填的现场测点保持独立。
 
 ## 项目地图
 
@@ -52,4 +56,4 @@ git status --short --branch
 
 ## 后续工作
 
-下一阶段先核对图纸比例、层高和门窗信息。确认基准后再建立共用毛坯模型，逐步验证全屋布局、一个样板间和浏览器性能，最后扩展到多套全屋方案。每个阶段的完成条件见[版本路线](docs/roadmap.md)。
+下一阶段是 [v0.3.0 全屋布局](docs/roadmap.md)，计划在毛坯模型中试摆家具并比较动线。取得交付资料后优先核实墙面基准、层高、阳台边界和门窗位置，再修订模型。
