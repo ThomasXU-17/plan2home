@@ -5,9 +5,15 @@ import { Data3DTexture, LinearFilter, RedFormat } from 'three'
 export function surfaceField(model,coarse) {
   const size=coarse ? 224 : 320
   const depth=coarse ? 52 : 72
-  const scale=size/14.4, slice=size*size
+  const solids=model.children.filter(o=>o.userData.finish && o.name!=='glass')
+  return distanceField(solids,size,depth,size/14.4,[-.55,-.5,-.16])
+}
+
+// 房间增量和整屋使用同一套采样，原点按 Blender 米制坐标给出。
+export function distanceField(solids,size,depth,scale,[x,y,z]) {
+  const slice=size*size
   const data=new Uint8Array(slice*depth).fill(255)
-  const point=(v,i)=>[(v[i]+.55)*scale,(-v[i+2]+.5)*scale,(v[i+1]+.16)*scale]
+  const point=(v,i)=>[(v[i]-x)*scale,(-v[i+2]-y)*scale,(v[i+1]-z)*scale]
   // 对窄长三角形按实际扫描线长度取样，避免按外接长方体遍历空体素。
   function triangle(a,b,c) {
     const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2]
@@ -25,8 +31,7 @@ export function surfaceField(model,coarse) {
       }
     }
   }
-  for(const o of model.children) {
-    if(!o.userData.finish || o.name==='glass')continue
+  for(const o of solids) {
     const g=o.geometry
     const p=g.attributes.position.array,idx=g.index?.array
     const count=idx?.length??g.attributes.position.count

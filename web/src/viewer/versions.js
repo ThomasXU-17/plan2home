@@ -6,6 +6,14 @@ const versions = [
   { id:'sample', kind:'sample', label:'样板 01', parentId:'shell', create:()=>createComparison(true) },
 ]
 
+// 仅本机成功读取装修副本后调用。重复切换复用字节，每次重新创建 Three.js 场景。
+export function studyVersionTree(buffer,create) {
+  return versionTree([...versions,{
+    id:'quiet-luxury', kind:'renovation', label:'装修 01 · 静奢', parentId:'sample',
+    modifiedAt:'2026-12-27T23:26:00+08:00', bytes:buffer.byteLength, create:()=>create(buffer),
+  }])
+}
+
 export function versionTree(entries=versions) {
   const index=new Map(), children=new Map()
   let latest

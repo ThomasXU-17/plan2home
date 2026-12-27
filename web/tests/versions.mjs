@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { versionTree } from '../src/viewer/versions.js'
+import { versionTree, studyVersionTree } from '../src/viewer/versions.js'
 import { validateTour } from '../src/viewer/model.js'
 
 const shell={id:'shell',kind:'shell',parentId:null,label:'毛坯',create:()=>null}
@@ -31,6 +31,22 @@ test('没有装修时回落到真实样板，不把占位名称当成新节点',
   assert.equal(tree.nodes.length,2)
   assert.equal(tree.shortcut('renovation'),tree.shortcut('sample'))
   assert.equal(tree.shortcut('sample').parent,tree.shortcut('shell'))
+})
+
+test('本机书房从样板分支，切换时复用数据但重建场景，不改变公开清单',()=>{
+  const buffer=new ArrayBuffer(32)
+  const tree=studyVersionTree(buffer,data=>({data}))
+  const node=tree.shortcut('renovation')
+  assert.equal(node.kind,'renovation')
+  assert.equal(node.id,'quiet-luxury')
+  assert.equal(node.label,'装修 01 · 静奢')
+  assert.equal(node.parent,tree.shortcut('sample'))
+  assert.equal(node.bytes,buffer.byteLength)
+  const first=node.create(), second=node.create()
+  assert.notEqual(first,second)
+  assert.equal(first.data,buffer)
+  assert.equal(second.data,buffer)
+  assert.equal(versionTree().shortcut('renovation').kind,'sample')
 })
 
 test('稳定编号连接多级分叉，父版本可独立查看，叶节点互不覆盖',()=>{

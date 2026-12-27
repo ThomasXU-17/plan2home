@@ -46,7 +46,7 @@ export function validateTour(tour) {
   }
 }
 
-function container(buffer) {
+function container(buffer, maxBatches) {
   check(buffer instanceof ArrayBuffer && buffer.byteLength >= 32 && buffer.byteLength <= MAX_MODEL_BYTES)
   const view = new DataView(buffer)
   const u32 = offset => view.getUint32(offset, true)
@@ -72,7 +72,7 @@ function container(buffer) {
   fields(scene, 'nodes', 'extras')
   fields(scene.extras, 'tour')
   validateTour(scene.extras.tour)
-  check(list(doc.meshes, materials.size))
+  check(list(doc.meshes, maxBatches))
   const n = doc.meshes.length
   for (const a of [scene.nodes, doc.nodes, doc.materials]) check(Array.isArray(a) && a.length === n)
   for (const a of [doc.bufferViews, doc.accessors]) check(Array.isArray(a) && a.length === n * 3)
@@ -81,7 +81,7 @@ function container(buffer) {
 
 // 每批次顺序固定为 position、normal、indices，数据紧密排列且四字节对齐。
 // 边界检查通过后直接引用原始 ArrayBuffer，避免再复制一份几何数据。
-function readGeometry(buffer, doc, scene, start) {
+function readGeometry(buffer, doc, scene, start, allowed) {
   let cursor = 0
   const seen = new Set()
   function attribute(i, kind) {
@@ -107,7 +107,7 @@ function readGeometry(buffer, doc, scene, start) {
   const batches = doc.meshes.map((mesh, i) => {
     fields(mesh, 'name', 'primitives')
     const { name } = mesh
-    check(materials.has(name) && !seen.has(name) && list(mesh.primitives, 1))
+    check(allowed(name) && !seen.has(name) && list(mesh.primitives, 1))
     seen.add(name)
     const node = doc.nodes[i]
     fields(node, 'name', 'mesh')
@@ -134,17 +134,23 @@ function readGeometry(buffer, doc, scene, start) {
       const norm2 = normal[j] ** 2 + normal[j + 1] ** 2 + normal[j + 2] ** 2
       check(Math.abs(norm2 - 1) < .001)
     }
-    return { name, position, normal, indices }
+    return { name, position, normal, indices, pbr }
   })
   check(start + cursor === buffer.byteLength)
   return batches
 }
 
+// 本机装修增量与手动选取的毛坯分别限制批次数和材质名。二者共用完整的容器和几何校验。
+export function readBatches(buffer, maxBatches, allowed) {
+  const { doc, scene, start } = container(buffer, maxBatches)
+  const batches = readGeometry(buffer, doc, scene, start, allowed)
+  return { batches, tour: scene.extras.tour }
+}
+
 export async function loadModel(buffer) {
-  const { doc, scene, start } = container(buffer)
-  const batches = readGeometry(buffer, doc, scene, start)
+  const { batches, tour } = readBatches(buffer, materials.size, name => materials.has(name))
   const group = new Group()
-  group.userData.tour = scene.extras.tour
+  group.userData.tour = tour
   for (const { name, position, normal, indices } of batches) {
     const geometry = new BufferGeometry()
     geometry.setAttribute('position', new BufferAttribute(position, 3))

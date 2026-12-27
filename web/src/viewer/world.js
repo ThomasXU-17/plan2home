@@ -198,6 +198,7 @@ export function makeWorld(canvas) {
     const reflection=field ? {...mirror.uniforms,roomField:{value:field}} : mirror.uniforms
     model.traverse(o => {
       if (!o.isMesh || o===planWalls) return
+      if (o.userData.coatInterior) return o.userData.coatInterior(tex,finishSun)
       finish(o,ao,tex,uv,quality)
       installLighting(o,quality,tex,finishSun,reflection)
     })

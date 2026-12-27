@@ -5,7 +5,7 @@ import { loadModel, MAX_MODEL_BYTES, validateTour } from './viewer/model.js'
 import { blocked, controls, setWalkMode } from './viewer/controls.js'
 import { icon, roomIcon } from './components/icons.js'
 import { sunPanel } from './components/sun-panel.js'
-import { versionTree } from './viewer/versions.js'
+import { versionTree, studyVersionTree } from './viewer/versions.js'
 import { branchPanel } from './components/branch-panel.js'
 import { lightingPanel } from './components/lighting-panel.js'
 
@@ -58,8 +58,22 @@ function interrupt() {
   setSpin(false)
   invalidate()
 }
-const versions=versionTree()
-let indoor, version, lastRenovation
+async function loadStudy() {
+  try {
+    const [res,{createRenovation}]=await Promise.all([
+      fetch('./study.glb'), import('./viewer/renovation.js'),
+    ])
+    if(!res.ok || Number(res.headers.get('content-length'))>MAX_MODEL_BYTES) throw Error()
+    const data=await res.arrayBuffer()
+    if(!data.byteLength || data.byteLength>MAX_MODEL_BYTES) throw Error()
+    return studyVersionTree(data,createRenovation)
+  } catch {
+    toast('未能读取本机书房模型，装修暂用样板。')
+    return versionTree()
+  }
+}
+const versions=__STUDY__ ? await loadStudy() : versionTree()
+let indoor, version, lastRenovation, localShell=false
 const sunlight=sunPanel(day=>{
   indoor?.time(day.period)
   s.daylight=day
@@ -383,8 +397,8 @@ function markVersion(node,source,kind) {
 }
 
 function install(group,bytes,source,started,node=null,kind=node?.kind) {
-  // 外部文件可能使用不同的坐标系，只在内置方案间保留当前位置。
-  const pose=version && node ? {
+  // 本机预加载的毛坯与内置方案共享坐标，手动选择的外部文件则单独处理。
+  const pose=(version || localShell) && node ? {
     yaw:s.yaw,pitch:s.pitch,pos:s.pos.clone(),fov:s.fov,zoom:s.zoom,
   } : null
   const nextTour=group.userData.tour
@@ -397,6 +411,8 @@ function install(group,bytes,source,started,node=null,kind=node?.kind) {
   s.center=center;s.size=size
   s.fit=nextFit
   s.finished=delivery
+  if(pose && localShell) active=Math.max(0,nextTour.views.findIndex(v=>v.id===tour.views[active].id))
+  localShell=false
   tour=nextTour
   if(!pose) active=0
   needsTiming=true;modelStart=started
@@ -420,7 +436,7 @@ function chooseVersion(node,kind=node.kind) {
     return markVersion(node,label,kind)
   }
   const started=performance.now()
-  install(node.create(),0,label,started,node,kind)
+  install(node.create(),node.bytes,label,started,node,kind)
 }
 text('release','v'+__VERSION__)
 for(const button of all('[data-version]')){
@@ -471,10 +487,23 @@ async function boot(){
   }
   try{
     if(__LOCAL__){
+      const study=__STUDY__ && versions.nodes.find(node=>node.id==='quiet-luxury')
+      if(study && new URLSearchParams(location.search).has('study')) {
+        try {
+          chooseVersion(study)
+          select('inside',tour.views.findIndex(v=>v.id===5))
+          applyWalkMode('wide')
+          fold(true)
+          return
+        } catch {
+          toast('无法打开书房方案，已返回本机毛坯。')
+        }
+      }
       const res=await fetch('./shell.glb')
       if(!res.ok) throw Error('未能载入本地模型，请重新构建。')
       const data=await res.arrayBuffer()
       install(await loadModel(data),data.byteLength,'毛坯房 · 本地',0)
+      localShell=true
     } else {
       chooseVersion(versions.shortcut('sample'))
     }
