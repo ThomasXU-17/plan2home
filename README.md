@@ -53,14 +53,36 @@
 ```sh
 git clone https://github.com/ThomasXU-17/plan2home.git
 cd plan2home
-git config --local core.hooksPath .githooks
 git status --short --branch
+git config --get core.hooksPath
 ```
 
+最后一条没有输出时，执行 `git config --local core.hooksPath .githooks`。若已配置其他钩子，先按[存储说明](docs/storage.md#新克隆启用检查)检查兼容性。
+
 - GitHub 同步选定的小型文本与目录骨架。工程、图片、模型、渲染输出和私人资料默认留在本地。**不使用 Git LFS**。
-- 提交检查按暂存内容拦截被忽略的文件及单个超过 5 MiB 的文件。每个新克隆需单独启用。日常改动先用 `git diff --cached` 核对。
+- 每个克隆单独启用提交检查。用 `git hook run pre-commit` 可检查当前暂存快照，不会产生提交。
 - 重要里程碑由项目负责人**明确提出备份时**再上传到 ModelScope 数据集 `yiwenhao/plan2home`。提交、打标签和推送都不会启动备份。
 - Git 克隆无法恢复未入库的大文件。只有已经备份的版本才能按[恢复流程](docs/storage.md#恢复与校验)补齐对应资产。
+
+## 和 AI 一起开发
+
+新会话先让助手阅读 [AGENTS.md](AGENTS.md)。每个人用独立分支和工作目录，给助手一个明确结果和验收条件。可以直接复制下面这句话，替换方括号里的内容。
+
+> 先读 AGENTS.md 和相关说明，核对分支、基准提交和已有改动。本次只做 [目标]，允许改 [范围]，保留 [不能改变的行为]。用 [操作和预期结果] 验收。遇到重叠修改先保留现场，按交接模板报告实际结果和未测项，不提交、不推送、不发布。
+
+检查时看[交接模板](.github/pull_request_template.md)里的范围、证据和未验证项。网页公开版已经包含获准的毛坯布局与机位，开发时无需下载私人模型。
+
+## 质量检查
+
+在项目根目录使用 Node.js 22 或 24。首次进行网页开发或锁文件变化后先运行 `npm --prefix web ci`。
+
+| 适用范围 | 命令 | 检查内容 |
+| --- | --- | --- |
+| 日常改动 | `node scripts/quality/check-repo.mjs` | 必要文件、代表性私有路径的忽略规则、Markdown 相对链接。命令后可追加新建文件的根目录相对路径，检查是否漏交 |
+| 网页、导出格式与构建 | `npm --prefix web run check` | 单元测试、重新生成公开包、核对资源与相对路径、统计体积。不会构建本机包 |
+| 获准提交且已暂存 | `git hook run pre-commit` | 检查 Git 索引，提交时自动再执行。另用 `git diff --cached` 人工核对实际内容 |
+
+[质量检查工作流](.github/workflows/ci.yml)在拉取请求、推送到 `main` 或手动触发时执行上述检查，不部署、不备份。检查失败时先在本地复现并修复。检查通过后仍需复核权限、隐私和交互效果。网页发布另按[发布流程](web/README.md#github-pages-部署)执行。
 
 ## 开源许可
 

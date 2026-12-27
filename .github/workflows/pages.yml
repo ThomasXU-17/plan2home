@@ -40,29 +40,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
 
       - run: npm ci
-      - run: npm test
-      - name: 构建使用相对路径的公开户型
-        run: npm run build
-      - name: 记录产物体积
-        run: npm run size
-
-      - name: 只允许入口页、脚本和样式进入发布包
-        run: |
-          node --input-type=module <<'JS'
-          import { lstatSync, readFileSync, readdirSync } from 'node:fs'
-          import assert from 'node:assert/strict'
-
-          assert(lstatSync('dist').isDirectory())
-          for (const path of readdirSync('dist', { recursive: true })) {
-            const entry = lstatSync('dist/' + path)
-            if (entry.isDirectory()) continue
-            assert(entry.isFile() && /^(index\.html|assets\/[\w.-]+\.(js|css))$/.test(path),
-              '发现未授权资源，已停止发布')
-          }
-          const html = readFileSync('dist/index.html', 'utf8')
-          assert.match(html, /src=["']\.\/assets\/[^"']+\.js["']/)
-          assert.doesNotMatch(html, /(?:src|href)=["']\//, '站内资源应使用相对路径')
-          JS
+      - name: 复用质量检查中的网页测试、构建和公开包检查
+        run: npm run check
 
       - uses: actions/upload-pages-artifact@v5.0.1
         with:

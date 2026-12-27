@@ -15,6 +15,14 @@
 !/data/*.example.yaml
 !/data/*.example.csv
 
+# local 下的独立工作树也必须隔离，只允许四个固定目录的占位文件。
+/local/**
+!/local/backups/
+!/local/cache/
+!/local/downloads/
+!/local/private/
+!/local/*/.gitkeep
+
 # 参考案例、授权说明和方案文字需先脱敏。原始文件及工程不入库。
 !/references/**/*.md
 /references/inbox/*.md
@@ -27,6 +35,7 @@
 !/scripts/**/*.ps1
 !/scripts/**/*.sh
 !/scripts/**/*.md
+!/scripts/quality/check-repo.mjs
 !/web/README.md
 !/web/package.json
 !/web/package-lock.json
@@ -35,10 +44,13 @@
 !/web/src/**/*.css
 !/web/serve.mjs
 !/web/size.mjs
+!/web/check-dist.mjs
 !/web/start.cmd
 !/web/tests/*.mjs
 !/web/vite.config.js
 !/.github/workflows/pages.yml
+!/.github/workflows/ci.yml
+!/.github/pull_request_template.md
 /web/dist/
 /web/dist-local/
 

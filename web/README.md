@@ -44,10 +44,13 @@
 | --- | --- | --- |
 | 单元测试 | `npm test` | 不需要本地 GLB 或 Blender |
 | 公开构建 | `npm run build` | `dist/`，用源码中的公开参数生成毛坯房和样板 01，不复制本机模型 |
+| 交付前检查 | `npm run check` | 依次测试、构建公开版、核对包内文件和入口资源、统计体积。无需 Blender 或本机模型 |
 | 模拟 Pages 项目路径 | `npm run preview -- --project --port 4174` | [项目子路径](http://127.0.0.1:4174/plan2home/) |
 | 带本地模型构建 | `npm run build:local` | `dist-local/`，仅额外放入 `shell.glb` |
 | 本机预览 | `npm start` | 仅读取 `dist-local/`，监听本机回环地址 |
 | 查看构建体积 | `npm run size` 或 `npm run size -- --local` | 原始体积与逐文件 gzip 估算 |
+
+只有公开源码时，先执行 `npm run check`，再执行 `npm run preview -- --project --port 4174`。按改动复核鸟瞰、平面、室内机位或键鼠操作，记录浏览器、操作和结果。`npm start` 需要单独构建本机包。
 
 源码或模型更新后重新执行对应构建并刷新网页。运行在终端时可按 Ctrl+C 停止。启动器首次构建需要先安装依赖。端口冲突时可运行 `npm start -- --port 4180`。
 

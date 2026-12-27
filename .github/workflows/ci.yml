@@ -1,0 +1,42 @@
+name: 质量检查
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: 仓库与网页检查
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 检查本次检出的完整 Git 索引
+        run: bash .githooks/pre-commit
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '22'
+
+      - name: 核对忽略规则与文档链接
+        run: node scripts/quality/check-repo.mjs
+
+      - name: 按锁文件安装网页依赖
+        working-directory: web
+        run: npm ci --no-audit --no-fund
+
+      - name: 单元测试、公开构建、资源检查与体积统计
+        working-directory: web
+        run: npm run check

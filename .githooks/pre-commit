@@ -1,16 +1,43 @@
 #!/usr/bin/env bash
-# Check the staged blobs, even when the working tree has changed since git add.
+# 本地提交与 CI 共用。检查完整索引，避免 CI 检出后暂存差异为空而漏检。
 set -euo pipefail
+export LC_ALL=C
 limit=$((5 * 1024 * 1024))
-git diff --cached --no-renames --name-only --diff-filter=AMT -z |
+
+# 使用同时提交的根允许列表，不让工作区中尚未暂存的放行规则影响结果。
+rules=$(mktemp)
+trap 'rm -f -- "$rules"' EXIT
+git show :.gitignore > "$rules"
+git ls-files --cached --ignored --exclude-from="$rules" -z |
 while IFS= read -r -d '' path; do
-    if git check-ignore --no-index -q -- "$path"; then
-        printf 'Blocked by .gitignore: %s\n' "$path" >&2
+    printf '路径不在暂存的允许列表中：%q\n' "$path" >&2
+    exit 1
+done
+
+git ls-files -z --format='%(objectmode) %(objectsize) %(eolinfo:index) %(path)' |
+while IFS=' ' read -r -d '' mode size eol path; do
+    if [[ $mode != 100644 && $mode != 100755 ]]; then
+        printf '只允许普通文件：%q\n' "$path" >&2
         exit 1
     fi
-    size=$(git cat-file -s ":$path")
     if (( size > limit )); then
-        printf 'Staged file exceeds 5 MiB: %s (%s bytes)\n' "$path" "$size" >&2
+        printf '暂存文件超过 5 MiB：%q (%s bytes)\n' "$path" "$size" >&2
+        exit 1
+    fi
+    if [[ $eol == -text || ( ${path##*/} == .gitkeep && $size != 0 ) ]]; then
+        printf '拒绝二进制文件或非空占位文件：%q\n' "$path" >&2
         exit 1
     fi
 done
+
+if git grep --cached --name-only '^version https://git-lfs[.]github[.]com/spec/v1' --; then
+    echo '禁止提交 Git LFS 指针。' >&2
+    exit 1
+else
+    result=$?
+    if (( result != 1 )); then exit "$result"; fi
+fi
+
+# 对空树检查也适用于首次提交和浅克隆。只打印诊断位置，不在 CI 回显问题行。
+empty=$(git hash-object -t tree --stdin </dev/null)
+git diff --no-color --cached --check "$empty" | sed '/^+/d'
