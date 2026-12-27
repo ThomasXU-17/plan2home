@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f4f6f8">
+  <link rel="icon" href="data:,">
+  <title>Plan2Home · 毛坯房三维漫游</title>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+      <path d="M3 11 20 2l17 9-17 9z" fill="#5289ff"/>
+      <path d="M3 14 18.5 22v16L3 29.6z" fill="#1b4ebf"/>
+      <path d="M21.5 22 37 14v15.6L21.5 38z" fill="#3471fc"/>
+      <path d="M7 15.5V9.2L20 16l12-6.4 3.6 1.9L20 20z" fill="white"/>
+      <path d="M27 35v-9l5-2.7v9z" fill="#fefefe"/>
+    </svg>
+    <b>Plan2Home</b><span class="source" id="source">三维户型</span>
+  </div>
+  <nav class="seg" aria-label="浏览模式">
+    <button data-mode="orbit" data-i="box" aria-pressed="true">全屋鸟瞰</button>
+    <button data-mode="plan" data-i="plan" aria-pressed="false">平面俯视</button>
+    <button data-mode="inside" data-i="walk" aria-pressed="false">室内漫游</button>
+  </nav>
+  <div class="head-actions">
+    <input id="file" hidden type="file" accept=".glb">
+    <button id="upload" class="open" data-i="folder" aria-label="打开模型" title="打开本机 Plan2Home GLB，不上传"><span>打开模型</span></button>
+    <button id="help" data-i="help" title="操作指南" aria-label="操作指南"></button>
+    <button id="expand" data-i="expand" title="全屏" aria-label="全屏"></button>
+  </div>
+</header>
+<main>
+  <div id="stage">
+    <canvas id="scene" aria-label="可交互的三维户型，拖动旋转，滚轮缩放" tabindex="0"></canvas>
+    <div id="labels"></div>
+  </div>
+  <button id="drawer" class="surface" data-i="menu" title="展开空间导航" aria-label="展开空间导航"><span>空间</span></button>
+  <aside class="surface" id="rooms">
+    <div class="section-title">空间导航 <small id="count"></small>
+      <button id="fold" data-i="fold" title="收起空间导航" aria-label="收起空间导航"></button>
+    </div>
+    <div id="roomList" aria-label="选择房间"></div>
+  </aside>
+  <div id="walkTitle" class="surface" hidden>
+    <button id="prev" data-i="left" title="上一个机位" aria-label="上一个机位"></button>
+    <span id="current"></span>
+    <button id="next" data-i="right" title="下一个机位" aria-label="下一个机位"></button>
+  </div>
+  <div class="tools">
+    <div class="surface stack">
+      <button data-i="plus" id="in" title="放大" aria-label="放大"></button>
+      <button data-i="minus" id="out" title="缩小" aria-label="缩小"></button>
+      <i></i>
+      <button data-i="focus" id="reset" title="复位视角 (R)" aria-label="复位视角"></button>
+    </div>
+    <div class="surface stack">
+      <button data-i="tag" id="tag" title="空间标注" aria-label="空间标注" aria-pressed="true"></button>
+      <button data-i="turn" id="turn" title="自动旋转" aria-label="自动旋转" aria-pressed="false"></button>
+      <button data-i="sun" id="light" title="切换光照方向" aria-label="切换光照方向"></button>
+    </div>
+  </div>
+  <div id="hud" class="surface">
+    <button id="stats" data-i="activity" aria-expanded="false"><span>渲染性能</span><b id="live">准备中</b><span data-i="up"></span></button>
+  </div>
+  <section id="metrics" class="surface" hidden>
+    <div class="section-title">实时渲染检测<button data-i="close" id="closeStats" aria-label="关闭性能面板"></button></div>
+    <dl>
+      <div><dt>渲染引擎</dt><dd>WebGL 2</dd></div>
+      <div><dt>模型大小</dt><dd id="bytes">—</dd></div>
+      <div><dt>首帧就绪</dt><dd id="ready">—</dd></div>
+      <div><dt>画布分辨率</dt><dd id="dimensions">—</dd></div>
+      <div><dt>三角面</dt><dd id="tris">—</dd></div>
+      <div><dt>绘制调用</dt><dd id="calls">—</dd></div>
+    </dl>
+    <div class="section-title quality">渲染精度</div>
+    <div class="seg" id="quality"><button data-q="low">流畅</button><button data-q="auto" aria-pressed="true">自适应</button><button data-q="high">清晰</button></div>
+    <p id="result" aria-live="polite">静止时暂停绘制。测试会让当前视角转动 5 秒，再恢复原位。</p>
+    <button id="test" class="primary" data-i="activity">开始性能测试</button>
+  </section>
+  <div id="hint"></div>
+  <div id="joystick" hidden><div></div></div>
+  <div id="message" role="status" hidden></div>
+  <div id="loading"><span class="loader"></span><span>正在加载三维户型…</span></div>
+</main>
+<dialog>
+  <div class="section-title">操作指南<button data-i="close" id="dismiss" aria-label="关闭指南"></button></div>
+  <h3>全屋鸟瞰与平面俯视</h3>
+  <p>左键拖动旋转，右键拖动平移，滚轮缩放。俯视时直接拖动平移。触屏双指可缩放和平移，按 R 复位。</p>
+  <h3>室内漫游</h3>
+  <p>点击空间标注或导航列表进入室内。拖动环顾，W A S D 或方向键移动，手机用左下角摇杆。按 Esc 返回鸟瞰。</p>
+  <h3>户型与本地模型</h3>
+  <p>毛坯房依据交付前图纸搭建，部分尺寸为估算，不能用于施工。也可打开 Plan2Home 导出的 GLB，文件仅在浏览器内读取，刷新后回到初始户型。</p>
+  <h3>渲染性能</h3>
+  <p>左下角可切换精度或测速。测试时请让网页保持在前台，结果受设备与刷新率影响。</p>
+</dialog>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

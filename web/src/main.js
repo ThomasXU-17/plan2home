@@ -1,0 +1,372 @@
+import './styles/main.css'
+import { Vector3 } from 'three'
+import { makeWorld } from './viewer/world.js'
+import { loadModel, MAX_MODEL_BYTES } from './viewer/model.js'
+import { controls } from './viewer/controls.js'
+import { icon, roomIcon } from './components/icons.js'
+import { createHome } from './viewer/home.js'
+
+const $=id=>document.getElementById(id)
+const all=selector=>[...document.querySelectorAll(selector)]
+const show=(id,on)=>$(id).hidden=!on
+const text=(id,value)=>$(id).textContent=value
+const toggle=(node,on)=>node.setAttribute('aria-pressed',String(on))
+const dialog=document.querySelector('dialog'), body=document.body
+const small=matchMedia('(max-width:960px)'), touch=matchMedia('(pointer:coarse)')
+const canvas=$('scene'), stage=$('stage')
+const s={mode:'orbit',pos:new Vector3(),zoom:1}
+let renderer, tour, orbiting=false, active=0, labels=true, quality='auto'
+let pins=[], width=1,height=1, frame=0, last=0, sampling=null, idleTimer=0
+let updateTime, startTime, sceneFrames, needsTiming, modelStart=0, noticeTimer
+let manualFold=small.matches
+body.classList.toggle('folded',manualFold)
+for (const el of all('[data-i]')) el.insertAdjacentHTML('afterbegin',icon(el.dataset.i))
+function toast(msg) {
+  text('message',msg)
+  show('message',true)
+  clearTimeout(noticeTimer)
+  noticeTimer=setTimeout(()=>show('message',false),3400)
+}
+function panel(open) {
+  show('metrics',open)
+  $('stats').setAttribute('aria-expanded',String(open))
+}
+function setSpin(on){
+  orbiting=on
+  toggle($('turn'),on)
+  if(on) invalidate()
+}
+function stopTest(cancelled) {
+  if(!sampling) return
+  const {yaw,times} = sampling
+  s.yaw=yaw
+  sampling=null
+  if(!cancelled && times.length>1) {
+    const elapsed=times.at(-1)-times[0]
+    const gaps=times.slice(1).map((t,i)=>t-times[i]).sort((a,b)=>a-b)
+    const fps=(gaps.length*1000/elapsed).toFixed(1)
+    text('result','平均 '+fps+' FPS · P95 帧间隔 '+gaps[Math.ceil(.95*gaps.length)-1].toFixed(1)+' ms · '+gaps.length+' 帧')
+  } else text('result','已取消。测试期间请让本页保持可见，避免操作视角。')
+  $('test').innerHTML=icon('activity')+'重新测试'
+  invalidate()
+}
+function interrupt() {
+  stopTest(true)
+  setSpin(false)
+  invalidate()
+}
+const input=controls(canvas,$('joystick'),s,interrupt,()=>select(s.mode,active),()=>{
+  if(sampling) return stopTest(true)
+  if(!$('metrics').hidden) return panel(false)
+  if (s.mode==='inside') select('orbit')
+})
+function fit() {
+  if(!s.center) return
+  const plan=s.mode==='plan'
+  const usableW=width - (width<650 ? 30 : 126)
+  const usableH=height - (width<650 ? 118 : 114)
+  const span=plan ? {w:s.size,h:s.size} : s.fit
+  s.scale=Math.max(span.w*height/Math.max(usableW,200),span.h*height/Math.max(usableH,200))
+}
+
+// 凹形户型按默认视角可见的投影范围居中，避免过度留白或遮住外墙。
+function framing(group,center) {
+  const yaw=.39,pitch=1.015
+  const u=new Vector3(Math.cos(yaw),0,-Math.sin(yaw))
+  const v=new Vector3().setFromSphericalCoords(1,-pitch,yaw)
+  let l=Infinity,r=-Infinity,t=-Infinity,b=Infinity
+  const p=new Vector3()
+  for(const obj of group.children){
+    if(!obj.name||obj.name==='ceiling') continue
+    const positions=obj.geometry.attributes.position
+    for(let i=0;i<positions.count;i++){
+      p.fromBufferAttribute(positions,i).sub(center)
+      const x=p.dot(u), y=p.dot(v)
+      l=Math.min(x,l);r=Math.max(x,r);t=Math.max(y,t);b=Math.min(y,b)
+    }
+  }
+  return {yaw,pitch,w:r-l,h:t-b,center:center.clone().addScaledVector(u,(l+r)/2).addScaledVector(v,(t+b)/2)}
+}
+function resize(){
+  if (!renderer) return
+  width=Math.max(1,stage.clientWidth)
+  height=Math.max(1,stage.clientHeight)
+  renderer.resize(width,height,quality)
+  fit()
+  text('dimensions',canvas.width+' × '+canvas.height)
+  invalidate()
+}
+function fold(on) {
+  body.classList.toggle('folded',on)
+  resize()
+}
+function hints() {
+  const items=s.mode==='inside' ?
+    [['drag','拖动环顾'],['keyboard','W A S D 移动'],['exit','Esc 返回鸟瞰']] :
+    s.mode==='orbit' ? [['mouse','左键旋转'],['pan','右键平移'],['scroll','滚轮缩放']] :
+      [['pan','拖动平移'],['scroll','滚轮缩放']]
+  $('hint').innerHTML=items.map(([k,t])=>'<span>'+icon(k)+t+'</span>').join('')
+}
+function select(mode,id=active) {
+  if(!tour) return
+  interrupt()
+  const interior=mode==='inside'
+  const before=s.mode
+  s.mode=mode
+  body.classList.toggle('interior',interior)
+  if(interior) {
+    active=(id+tour.views.length)%tour.views.length
+    const view=tour.views[active]
+    s.pos.fromArray(view.position)
+    const delta=new Vector3(...view.target).sub(s.pos).normalize()
+    s.yaw=Math.atan2(-delta.x,-delta.z)
+    s.pitch=Math.asin(delta.y)
+    s.fov=view.fov
+    text('current',view.name)
+  } else {
+    s.pos.copy(mode==='plan'?s.center:s.fit.center)
+    s.yaw=mode==='plan'?0:s.fit.yaw
+    s.pitch=mode==='plan'?Math.PI/2-.00001:s.fit.pitch
+    s.zoom=1
+  }
+  if(before!==mode || small.matches) fold(small.matches || manualFold)
+  show('walkTitle',interior)
+  show('joystick',interior&&(touch.matches||small.matches))
+  show('tag',!interior)
+  show('turn',mode!=='plan')
+  show('light',mode!=='plan')
+  show('labels',!interior&&labels)
+  for(const button of all('nav button')) toggle(button,button.dataset.mode===mode)
+  for(const [i,button] of all('#roomList button').entries()) toggle(button,interior&&active===i)
+  hints()
+  resize()
+  if (small.matches) panel(false)
+}
+function makeNavigation() {
+  const list=$('roomList')
+  list.replaceChildren()
+  text('count',tour.views.length)
+  tour.views.forEach((view,i)=>{
+    const button=document.createElement('button')
+    button.innerHTML=roomIcon(view.name)+'<span></span>'+icon('right')
+    button.querySelector('span').textContent=view.name
+    button.onclick=()=>select('inside',i)
+    list.append(button)
+  })
+  $('labels').replaceChildren()
+  pins=tour.floors.map(room=>{
+    const button=document.createElement('button')
+    button.className='pin'
+    button.textContent=room.name
+    const [x,z]=room.center
+    let i=tour.views.findIndex(v=>v.roomId===room.id)
+    // 共用视点时先找朝向该房间的命名机位，例如“洗漱区看客卫”。
+    if(i===-1) i=tour.views.findIndex(v=>v.name.endsWith('看'+room.name))
+    if(i===-1) {
+      const rank=tour.views.map(v=>Math.hypot(x-v.position[0],z-v.position[2]))
+      i=rank.indexOf(Math.min(...rank))
+    }
+    button.title='进入 · '+tour.views[i].name
+    button.onclick=()=>select('inside',i)
+    $('labels').append(button)
+    return {button, point:new Vector3(x,1.55,z),w:0,h:0}
+  })
+}
+const projection=new Vector3()
+function project(cam){
+  if(!labels||s.mode==='inside') return
+  const boxes=[]
+  for(const item of pins){
+    const {point,button}=item
+    if(!item.w) {
+      item.w=button.offsetWidth
+      item.h=button.offsetHeight
+    }
+    const p=projection.copy(point).project(cam)
+    const x=Math.round((1+p.x)*width/2),y=Math.round((1-p.y)*height/2)
+    const clash=boxes.some(b=>Math.abs(b.x-x)<(b.w+item.w)/2+3&&Math.abs(b.y-y)<item.h+3)
+    const visible=!clash && x>item.w/2 && x<width-item.w/2 && y>item.h/2 && y<height-item.h/2 && s.pitch>.42
+    button.style.visibility=visible?'visible':'hidden'
+    if(visible){
+      boxes.push({x,y,w:item.w})
+      button.style.transform='translate3d('+x+'px,'+y+'px,0) translate(-50%,-50%)'
+    }
+  }
+}
+function invalidate(){
+  if(tour&&!frame&&!document.hidden) frame=requestAnimationFrame(draw)
+}
+function draw(now){
+  frame=0
+  if(!tour) return
+  // 自动展示无需跑满高刷屏，测速和直接操作不受此限制。
+  if(orbiting && now-last<16) return invalidate()
+  const dt=Math.min(.06,(now-last)/1000)
+  const moving=input.tick(dt,tour.walls)
+  if(orbiting) s.yaw+=dt*(s.mode==='inside'?.26:.17)
+  if(sampling) {
+    const t=sampling.times
+    t.push(now)
+    const elapsed=now-t[0]
+    s.yaw=sampling.yaw+Math.sin(Math.PI*2*elapsed/5000)*.7
+    if(elapsed>=5000) stopTest(false)
+  }
+  const {cam,calls,tris}=renderer.draw(s)
+  project(cam)
+  if(needsTiming) {
+    needsTiming=false
+    const ms=Math.round(performance.now()-modelStart)
+    text('ready',ms+' ms')
+    show('loading',false)
+  }
+  if(calls!==sceneFrames?.calls||tris!==sceneFrames?.tris){
+    text('calls',calls)
+    text('tris',tris.toLocaleString('zh-CN'))
+    sceneFrames={calls,tris}
+  }
+  if(now-last>350||!startTime){
+    updateTime=0
+    startTime=now
+  } else {
+    updateTime++
+    if(now-startTime>=400) {
+    text('live',Math.round(1000*updateTime/(now-startTime))+' FPS')
+    updateTime=0;startTime=now
+    }
+  }
+  last=now
+  clearTimeout(idleTimer)
+  if(orbiting||moving||sampling) invalidate()
+  else idleTimer=setTimeout(()=>{text('live','已静止');startTime=0},550)
+}
+
+const observers=new ResizeObserver(()=>{
+  stopTest(true)
+  for(const p of pins) p.w=0
+  resize()
+})
+observers.observe(stage)
+small.addEventListener('change',()=>{
+  manualFold=small.matches
+  fold(manualFold)
+  show('joystick',s.mode==='inside'&&(touch.matches||small.matches))
+})
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden) {
+    if(frame) cancelAnimationFrame(frame)
+    frame=0
+    stopTest(true)
+  } else invalidate()
+})
+for(const el of all('nav button')) el.onclick=()=>select(el.dataset.mode)
+for(const el of all('[data-q]')) el.onclick=()=>{
+  stopTest(true)
+  quality=el.dataset.q
+  for(const other of all('[data-q]')) toggle(other,other===el)
+  resize()
+}
+$('in').onclick=()=>input.zoom(1.18)
+$('out').onclick=()=>input.zoom(1/1.18)
+$('reset').onclick=()=>select(s.mode)
+$('fold').onclick=()=>fold(manualFold=true)
+$('drawer').onclick=()=>{panel(false);fold(manualFold=false)}
+$('tag').onclick=()=>{
+  labels=!labels
+  show('labels',labels)
+  toggle($('tag'),labels)
+  invalidate()
+}
+$('light').onclick=()=>{stopTest(true);renderer.light();invalidate()}
+$('turn').onclick=()=>{stopTest(true);setSpin(!orbiting)}
+$('prev').onclick=()=>select('inside',active-1)
+$('next').onclick=()=>select('inside',active+1)
+$('stats').onclick=()=>{
+  if(small.matches) fold(true)
+  panel($('metrics').hidden)
+}
+$('closeStats').onclick=()=>panel(false)
+$('test').onclick=()=>{
+  if(sampling) return stopTest(true)
+  if(s.mode==='plan') {select('orbit');panel(true)}
+  setSpin(false)
+  sampling={yaw:s.yaw,times:[]}
+  text('result','正在测量 5 秒内的连续绘制帧率…')
+  text('test','取消测试')
+  invalidate()
+}
+$('help').onclick=()=>{interrupt();dialog.showModal()}
+$('dismiss').onclick=()=>dialog.close()
+dialog.onclick=e=>{if(e.target===dialog) dialog.close()}
+$('expand').onclick=async()=>{
+  try {
+    if(document.fullscreenElement) await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  } catch {toast('此浏览器不支持全屏')}
+}
+document.onfullscreenchange=()=>{
+  const full=!!document.fullscreenElement
+  $('expand').innerHTML=icon(full?'exit':'expand')
+  $('expand').title=full?'退出全屏':'全屏'
+  $('expand').setAttribute('aria-label',$('expand').title)
+}
+if(!document.fullscreenEnabled) show('expand',false)
+function install(group,bytes,source,started) {
+  stopTest(true)
+  const {center,size}=renderer.load(group)
+  s.center=center;s.size=size
+  s.fit=framing(group,center)
+  tour=group.userData.tour
+  active=0
+  needsTiming=true;modelStart=started
+  text('source',source)
+  text('bytes',bytes?(bytes/1000000).toFixed(2)+' MB':'程序生成')
+  text('live','就绪')
+  text('result','静止时暂停绘制。测试会让当前视角转动 5 秒，再恢复原位。')
+  makeNavigation()
+  select('orbit')
+}
+$('upload').onclick=()=>{interrupt();$('file').click()}
+$('file').onchange=async e=>{
+  const file=e.target.files[0]
+  if(!file) return
+  e.target.value=''
+  try{
+    const since=performance.now()
+    if(file.size>MAX_MODEL_BYTES) throw Error('文件超过 16 MiB 上限。')
+    const group=await loadModel(await file.arrayBuffer())
+    install(group,file.size,'本地模型',since)
+    toast('已在本机打开，文件未上传')
+  } catch(err) { toast(err.message) }
+}
+function showError(message){
+  show('loading',true)
+  $('loading').replaceChildren(message)
+  const retry=document.createElement('button')
+  retry.textContent='重新加载'
+  retry.onclick=()=>location.reload()
+  $('loading').append(retry)
+}
+canvas.addEventListener('webglcontextlost',e=>{
+  e.preventDefault()
+  interrupt()
+  showError('图形上下文中断。请重新加载。')
+})
+async function boot(){
+  try{
+    renderer=makeWorld(canvas)
+  } catch {
+    showError('此设备未能启用 WebGL 2。请在支持硬件加速的新版 Chrome、Edge 或 Safari 中打开。')
+    return
+  }
+  try{
+    if(__LOCAL__){
+      const res=await fetch('./shell.glb')
+      if(!res.ok) throw Error('未能载入本地模型，请重新构建。')
+      const data=await res.arrayBuffer()
+      install(await loadModel(data),data.byteLength,'毛坯房 · 本地',0)
+    } else {
+      install(createHome(),0,'毛坯房 · v'+__VERSION__,0)
+    }
+  } catch(err) { showError(err.message) }
+}
+boot()

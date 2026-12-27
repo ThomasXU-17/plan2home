@@ -22,12 +22,25 @@
 !/assets/licenses/**/*.md
 !/blender/designs/**/design.md
 
-# 未来的工具源文件。网页开发开始后再明确允许其源码与依赖清单。
+# 仅收录通用脚本、网页源码（含获准的户型及机位）、构建配置、测试和依赖清单。导出物仍忽略。
 !/scripts/**/*.py
 !/scripts/**/*.ps1
 !/scripts/**/*.sh
 !/scripts/**/*.md
 !/web/README.md
+!/web/package.json
+!/web/package-lock.json
+!/web/index.html
+!/web/src/**/*.js
+!/web/src/**/*.css
+!/web/serve.mjs
+!/web/size.mjs
+!/web/start.cmd
+!/web/tests/*.mjs
+!/web/vite.config.js
+!/.github/workflows/pages.yml
+/web/dist/
+/web/dist-local/
 
 # 即便后续扩展白名单，也排除常见的本地配置与敏感文件。
 .env

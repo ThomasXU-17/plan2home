@@ -1,0 +1,20 @@
+{
+  "name": "plan2home-viewer",
+  "version": "0.0.3",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "build:local": "vite build --mode private",
+    "preview": "node serve.mjs",
+    "start": "node serve.mjs --local --open",
+    "test": "node --test tests/*.mjs",
+    "size": "node size.mjs"
+  },
+  "dependencies": {
+    "three": "0.184.0"
+  },
+  "devDependencies": {
+    "vite": "6.4.6"
+  }
+}
