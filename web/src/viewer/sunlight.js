@@ -6,6 +6,8 @@ export const seasons = [
   { name: '冬', month: 12, day: 22, evening: 16 },
 ]
 export const periods = ['早晨', '中午', '傍晚']
+// 日照比较保留既有三档，照明面板另提供 21 时的夜间场景。
+export const lightingPeriods = [...periods, '夜间']
 const rad = Math.PI / 180
 const epoch = Date.UTC(2000, 0, 1, 12)
 
@@ -35,9 +37,18 @@ export function solarPosition({ latitude, longitude }, { month, day }, hour) {
   }
 }
 
-export function daylight(site, season, period) {
+function atPeriod(site, season, period, withNight) {
   const date = seasons[season]
   const hours = [8, 12, date.evening]
+  if (withNight) hours.push(21)
   const hour = hours[period]
   return { ...solarPosition(site, date, hour), date, hour, hours, period }
+}
+
+export function daylight(site, season, period) {
+  return atPeriod(site, season, period, false)
+}
+
+export function lightingDaylight(site, season, period) {
+  return atPeriod(site, season, period, true)
 }

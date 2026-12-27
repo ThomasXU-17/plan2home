@@ -105,7 +105,7 @@ dialog::backdrop{background:#141e3352;backdrop-filter:blur(3px)}
 @keyframes spin{to{transform:rotate(360deg)}}
 #message{position:absolute;left:50%;bottom:85px;transform:translateX(-50%);background:#1a263b;color:white;padding:10px 17px;border-radius:10px;font-size:13px;max-width:85%;width:max-content;pointer-events:none}
 @media(max-width:1080px){:root{--panel:182px;--gap:16px}.source{display:none}nav button{padding:0 12px!important}}
-@media(max-width:960px){#rooms{z-index:2}.brand b{font-size:19px}.open span{display:none}.open{padding:0;border:none;margin:0}#hint{left:61%}}
+@media(max-width:960px){#rooms{z-index:2}.brand b{font-size:19px}#hint{left:61%}}
 @media(max-width:760px){
   :root{--bar:58px;--gap:12px;--panel:198px}
   header{padding:0 12px}
@@ -137,3 +137,29 @@ dialog::backdrop{background:#141e3352;backdrop-filter:blur(3px)}
   #metrics{max-height:calc(100% - 120px)}
 }
 @media(max-height:520px){:root{--bar:52px;--gap:8px}#hint{display:none}.tools{gap:4px}.stack{padding:2px}.stack button{height:30px;min-height:30px}#roomList button{min-height:34px}}
+
+/* 版本切换和浏览模式各自独立，在较窄屏幕让出居中的空间。 */
+#release{font-size:12px;color:var(--gray);font-variant-numeric:tabular-nums}
+@media(max-width:1199px){#release{display:none}}
+#versions{background:#edf2f0;padding:4px;gap:2px;margin-right:5px}
+#versions button{min-width:52px;padding:0 13px;font-size:14px;color:#486059}
+#versions button:hover{background:#dfeae5}
+#versions button[aria-pressed=true]{background:#25483d;color:white;box-shadow:0 1px 3px #102f2633}
+#source{display:inline-block}
+#source[data-fallback=true]{color:#90551e}
+@media(min-width:761px) and (max-width:1080px){
+  header nav{position:static;transform:none}
+}
+@media(max-width:900px){
+  #versions button{min-width:43px;padding:0 8px;font-size:13px}
+  #versions{margin-right:1px}
+}
+@media(min-width:761px) and (max-width:880px),(max-width:520px){
+  header .brand b{display:none}
+  #source{border:0;margin:0;padding:0;font-size:12px}
+}
+@media(max-width:400px){
+  #versions{padding:3px;gap:1px}
+  #versions button{min-width:39px;padding:0 6px;font-size:12px}
+  header{padding:0 8px}
+}

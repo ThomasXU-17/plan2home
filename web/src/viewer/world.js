@@ -4,6 +4,7 @@ import {
   ShadowMaterial, WebGLRenderer, PCFShadowMap, RepeatWrapping, DataTexture, RGBAFormat,
   SRGBColorSpace, MathUtils, LinearFilter, LinearMipmapLinearFilter, BufferGeometry, Float32BufferAttribute
 } from 'three'
+import { installLighting, setExterior } from './lighting.js'
 
 const palette = {
   wall:0xe2e0dd, cap:0xfaf8f2, floor:0xb9b5ad, wet:0x99a6a8, terrace:0xacb2b1, ceiling:0xe1e0dd,
@@ -66,8 +67,11 @@ function finish(obj, ao, grain, uv) {
   const name = obj.name
   obj.material.dispose()
   const glass = name === 'glass'
+  const color = obj.userData.finish
+  const opacity = color ? .16 : .25
   const m = new MeshLambertMaterial({color:palette[name] ?? 0xcacaca, transparent:glass,
-    opacity:glass ? .25 : 1, depthWrite:!glass})
+    opacity:glass ? opacity : 1, depthWrite:!glass})
+  if (color) m.color.fromArray(color)
   obj.material = m
   obj.castShadow = !glass
   obj.receiveShadow = !glass
@@ -155,6 +159,7 @@ export function makeWorld(canvas) {
       hemi.color.setHex(0xf9fbff)
       hemi.intensity = 3.05
     }
+    setExterior(day,mode,sun,hemi,sky)
     gpu.shadowMap.needsUpdate = true
   }
   function load(group) {
@@ -174,7 +179,11 @@ export function makeWorld(canvas) {
     planWalls=section(tour.walls)
     ao = shadeMap(tour,center.x,center.z,span,false)
     const uv = new Vector3(center.x,center.z,span)
-    model.traverse(o => {if (o.isMesh) finish(o,ao,tex,uv)})
+    model.traverse(o => {
+      if (!o.isMesh) return
+      finish(o,ao,tex,uv)
+      installLighting(o)
+    })
     model.add(planWalls)
     map = shadeMap(tour,center.x,center.z,span,true)
     base.material.map = map

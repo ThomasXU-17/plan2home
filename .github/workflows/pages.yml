@@ -1,9 +1,10 @@
-name: 发布毛坯户型到 GitHub Pages
+name: 发布户型漫游到 GitHub Pages
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
+    tags: [v0.0.4]
 
 permissions: {}
 
@@ -79,3 +80,28 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5.0.1
+
+  release:
+    name: 发布 v0.0.4 样板房漫游与室内照明
+    if: github.event_name == 'push' && github.ref == 'refs/tags/v0.0.4' && github.event.created == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: 仅使用已推送的 v0.0.4 标签创建正式版本
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          [打开三维漫游](https://thomasxu-17.github.io/plan2home/)
+
+          - 默认进入样板 01。毛坯、样板和装修共用 18 个机位，装修暂用样板。
+          - 可单独调整基础、氛围和重点照明，或切换白天关灯、白天开灯、傍晚和夜间全屋开灯。
+          - 提供自然漫游、广角展示和四季日照。切到毛坯暂停室内照明，返回时恢复时段和亮度。
+          - 使用网页参数生成几何，无需下载工程、照片或 GLB。硬装、材质和光照均为估算。
+
+          通用代码采用 [GPL-3.0-only](https://github.com/ThomasXU-17/plan2home/blob/v0.0.4/LICENSE.md)。具体户型、机位数据与装修方案不在代码许可范围内，详见[许可说明](https://github.com/ThomasXU-17/plan2home/blob/v0.0.4/README.md#开源许可)。
+          NOTES
+          gh release create v0.0.4 --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title 'v0.0.4 · 样板房漫游与室内照明' --notes-file "$RUNNER_TEMP/notes.md"

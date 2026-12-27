@@ -1,32 +1,33 @@
-import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, ShapeUtils, Vector2 } from 'three'
+import { BufferAttribute, BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, ShapeUtils, Vector2 } from 'three'
 import { makeTour } from './tour.js'
 
 // 设计参数使用图纸毫米，XY 从图纸左下方向右、向上。渲染时统一转为米制 X、Y 高、Z 向下。
 const height = 2800, slab = 130, bedding = 20, drop = 10
 
 // 按材质积累平面和立面，各个面独用其法线，保留墙角硬边。
-function builder(group) {
+function builder(group, withLights) {
   const parts = new Map()
-  function face(name, points, triangles) {
-    if (!parts.has(name)) parts.set(name, { vertices: [], indices: [] })
-    const { vertices, indices } = parts.get(name)
+  function face(name, points, triangles, fixture = 0) {
+    if (!parts.has(name)) parts.set(name, { vertices: [], indices: [], fixtures: [] })
+    const { vertices, indices, fixtures } = parts.get(name)
     const start = vertices.length / 3
     for (const [x, y, h] of points) vertices.push(x / 1000, h / 1000, -y / 1000)
+    if (withLights) for (let i = 0; i < points.length; i++) fixtures.push(fixture)
     for (const [a, b, c] of triangles) indices.push(start + a, start + b, start + c)
   }
 
   const quad = [[0, 1, 2], [0, 2, 3]]
-  function prism(name, outline, low, high, top = name) {
+  function prism(name, outline, low, high, top = name, fixture = 0) {
     const path = outline.map(([x, y]) => new Vector2(x, y))
     if (ShapeUtils.isClockWise(path)) path.reverse()
     const triangles = path.length === 4 ? quad : ShapeUtils.triangulateShape(path, [])
     const upper = path.map(({ x, y }) => [x, y, high])
     const lower = path.map(({ x, y }) => [x, y, low])
-    face(top, upper, triangles)
-    face(name, lower, triangles.map(([a, b, c]) => [a, c, b]))
+    face(top, upper, triangles, fixture)
+    face(name, lower, triangles.map(([a, b, c]) => [a, c, b]), fixture)
     for (let i = 0; i < path.length; i++) {
       const j = (i + 1) % path.length
-      face(name, [lower[i], lower[j], upper[j], upper[i]], quad)
+      face(name, [lower[i], lower[j], upper[j], upper[i]], quad, fixture)
     }
   }
 
@@ -41,9 +42,10 @@ function builder(group) {
   }
 
   function finish() {
-    for (const [name, { vertices, indices }] of parts) {
+    for (const [name, { vertices, indices, fixtures }] of parts) {
       const geometry = new BufferGeometry()
       geometry.setAttribute('position', new Float32BufferAttribute(vertices, 3))
+      if (withLights) geometry.setAttribute('fixture', new BufferAttribute(Uint8Array.from(fixtures), 1))
       geometry.setIndex(indices)
       geometry.computeVertexNormals()
       const mesh = new Mesh(geometry, new MeshStandardMaterial({ name }))
@@ -52,7 +54,7 @@ function builder(group) {
     }
     return group
   }
-  return { box, prism, finish }
+  return { box, prism, face, finish }
 }
 
 function buildFloors({ prism }, floors) {
@@ -141,7 +143,7 @@ function buildDoor(part, width, head, type) {
   }
 }
 
-function buildWalls({ box }) {
+export function buildWalls({ box }) {
   // 每个洞口只定义一次。未指定门型时只留净洞，窗洞高度从窗台起算。
   const door = (at, width, type, head = 2100) => ({ at, width, type, head, sill: 0 })
   const window = (at, width, sill, panes, side) =>
@@ -243,12 +245,18 @@ function buildRailing({ box }) {
   box('slab', 1450, 3450, 12100, 12600, base, base + 120, { barrier: true })
 }
 
-export function createHome() {
+// 两个版本从同一主体开始构建，饰面和灯具加入对应的材质批次。
+export function buildHome(decorate) {
   const group = new Group()
   group.userData.tour = makeTour()
-  const b = builder(group)
+  const b = builder(group, !!decorate)
   buildFloors(b, group.userData.tour.floors)
   buildWalls(b)
   buildRailing(b)
+  decorate?.(b, group.userData.tour)
   return b.finish()
+}
+
+export function createHome() {
+  return buildHome()
 }

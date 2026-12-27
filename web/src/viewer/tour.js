@@ -18,7 +18,7 @@ export const verticalFov = lens => 2*Math.atan(36/(2*lens*1.6))*180/Math.PI
 
 // 视点、目标点与焦距沿用室内相机，渲染坐标为 X 向右、Y 向上、Z 向观察者。
 const world = ([x,y,h]) => [x,h,-y]
-function camera(id, roomId, name, eye, lookAt, lens) {
+export function camera(id, roomId, name, eye, lookAt, lens) {
   return { id, roomId, name, position: world(eye), target: world(lookAt), fov: verticalFov(lens) }
 }
 

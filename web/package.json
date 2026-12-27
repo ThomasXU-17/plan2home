@@ -1,6 +1,7 @@
 {
   "name": "plan2home-viewer",
-  "version": "0.0.3",
+  "version": "0.0.4",
+  "license": "GPL-3.0-only",
   "private": true,
   "type": "module",
   "scripts": {

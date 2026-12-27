@@ -2,10 +2,11 @@ import './styles/main.css'
 import { Vector3 } from 'three'
 import { makeWorld } from './viewer/world.js'
 import { loadModel, MAX_MODEL_BYTES } from './viewer/model.js'
-import { controls, setWalkMode } from './viewer/controls.js'
+import { blocked, controls, setWalkMode } from './viewer/controls.js'
 import { icon, roomIcon } from './components/icons.js'
 import { sunPanel } from './components/sun-panel.js'
-import { createHome } from './viewer/home.js'
+import { createComparison } from './viewer/sample.js'
+import { lightingPanel } from './components/lighting-panel.js'
 
 const $=id=>document.getElementById(id)
 const all=selector=>[...document.querySelectorAll(selector)]
@@ -56,11 +57,20 @@ function interrupt() {
   setSpin(false)
   invalidate()
 }
+const versions={
+  shell:{model:'shell',label:'毛坯房'},
+  sample:{model:'01-delivery',label:'样板 01'},
+  renovation:{model:'01-delivery',label:'暂用样板'},
+}
+let indoor, version
 const sunlight=sunPanel(day=>{
+  indoor?.time(day.period)
   s.daylight=day
   invalidate()
 },interrupt)
+indoor=lightingPanel({sunlight,interrupt,invalidate})
 const input=controls(canvas,$('joystick'),s,interrupt,()=>select(s.mode,active),()=>{
+  if(indoor.close(true)) return
   if(!$('sunPanel').hidden) return sunlight.close(true)
   if(sampling) return stopTest(true)
   if(!$('metrics').hidden) return panel(false)
@@ -123,6 +133,7 @@ function select(mode,id=active) {
   const interior=mode==='inside'
   const before=s.mode
   s.mode=mode
+  indoor.view(versions[version]?.model==='01-delivery',mode)
   body.classList.toggle('interior',interior)
   if(interior) {
     active=(id+tour.views.length)%tour.views.length
@@ -326,20 +337,55 @@ document.onfullscreenchange=()=>{
   $('expand').setAttribute('aria-label',$('expand').title)
 }
 if(!document.fullscreenEnabled) show('expand',false)
-function install(group,bytes,source,started) {
+function markVersion(id,source) {
+  version=id
+  text('source',source)
+  $('source').dataset.fallback=String(id==='renovation')
+  for (const button of all('[data-version]')) {
+    toggle(button,button.dataset.version===id)
+    button.disabled=false
+  }
+}
+
+function install(group,bytes,source,started,id=null) {
+  // 外部文件可能使用不同的坐标系，只在内置方案间保留当前位置。
+  const pose=version && id ? {
+    yaw:s.yaw,pitch:s.pitch,pos:s.pos.clone(),fov:s.fov,zoom:s.zoom,
+  } : null
   stopTest(true)
   const {center,size}=renderer.load(group)
   s.center=center;s.size=size
   s.fit=framing(group,center)
   tour=group.userData.tour
-  active=0
+  if(!pose) active=0
   needsTiming=true;modelStart=started
-  text('source',source)
+  markVersion(id,source)
   text('bytes',bytes?(bytes/1000000).toFixed(2)+' MB':'程序生成')
   text('live','就绪')
   text('result','静止时暂停绘制。测试会让当前视角转动 5 秒，再恢复原位。')
   makeNavigation()
-  select('orbit')
+  select(pose?s.mode:'orbit',active)
+  if(pose) {
+    if(s.mode==='inside' && blocked(tour.walls,pose.pos.x,pose.pos.z)){
+      toast('此处有新增构件，已回到当前机位。')
+    } else Object.assign(s,pose)
+  }
+}
+
+function chooseVersion(id) {
+  if(id===version) return
+  const {model,label}=versions[id]
+  if(versions[version]?.model===model) {
+    // 装修尚未建模，与样板共用当前场景、镜头及自定义灯光。
+    markVersion(id,label)
+    return
+  }
+  const started=performance.now()
+  install(createComparison(model==='01-delivery'),0,label,started,id)
+}
+text('release','v'+__VERSION__)
+for(const button of all('[data-version]')){
+  button.onclick=()=>chooseVersion(button.dataset.version)
 }
 $('upload').onclick=()=>{interrupt();$('file').click()}
 $('file').onchange=async e=>{
@@ -350,6 +396,7 @@ $('file').onchange=async e=>{
     const since=performance.now()
     if(file.size>MAX_MODEL_BYTES) throw Error('文件超过 16 MiB 上限。')
     const group=await loadModel(await file.arrayBuffer())
+    dialog.close()
     install(group,file.size,'本地模型',since)
     toast('已在本机打开，文件未上传')
   } catch(err) { toast(err.message) }
@@ -381,7 +428,7 @@ async function boot(){
       const data=await res.arrayBuffer()
       install(await loadModel(data),data.byteLength,'毛坯房 · 本地',0)
     } else {
-      install(createHome(),0,'毛坯房 · v'+__VERSION__,0)
+      chooseVersion('sample')
     }
   } catch(err) { showError(err.message) }
 }

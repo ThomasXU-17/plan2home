@@ -1,4 +1,4 @@
-import { daylight, periods, seasons, solarPosition } from '../viewer/sunlight.js'
+import { lightingDaylight, lightingPeriods, seasons, solarPosition } from '../viewer/sunlight.js'
 
 const byId = id => document.getElementById(id)
 const clock = hour => String(hour).padStart(2, '0') + ':00'
@@ -11,16 +11,17 @@ const site = __LOCAL__ && import.meta.env.PLAN2HOME_PUBLIC_SUN_CITY ? {
 } : { name: '北纬 30° 示例', latitude: 30, longitude: 120 }
 
 function chart({ date, hour, altitude, azimuth }) {
-  // 横轴为北京时间 04–20 时，纵轴为太阳高度。地平线以下不绘制。
-  const x = h => (h - 4) * 16
+  // 横轴为北京时间 04–22 时，纵轴为太阳高度。地平线以下不绘制。
+  const x = h => (h - 4) * (256 / 18)
   const y = a => 57 - Math.max(0, a) * .56
   let path = ''
-  for (let i = 0; i <= 64; i++) {
+  for (let i = 0; i <= 72; i++) {
     const h = 4 + i / 4
     const a = solarPosition(site, date, h).altitude
     if (a > 0) path += (path ? 'L' : 'M') + x(h) + ' ' + y(a).toFixed(2)
   }
   byId('sunTrack').setAttribute('d', path)
+  byId('sunDrop').style.display = byId('sunPoint').style.display = altitude<=0 ? 'none' : ''
   byId('sunDrop').setAttribute('d', 'M' + x(hour) + ' 57V' + y(altitude))
   byId('sunPoint').setAttribute('cx', x(hour))
   byId('sunPoint').setAttribute('cy', y(altitude))
@@ -48,10 +49,10 @@ export function sunPanel(change, interrupt) {
     })
   }
   const dates = choices('seasons', seasons.map(d => d.name), i => { season = i })
-  const times = choices('periods', periods, i => { period = i })
+  const times = choices('periods', lightingPeriods, i => { period = i })
   for (const button of times) button.append(document.createElement('small'))
   function update() {
-    const day = daylight(site, season, period)
+    const day = lightingDaylight(site, season, period)
     dates.forEach((button, i) => button.setAttribute('aria-pressed', String(i === season)))
     times.forEach((button, i) => {
       button.setAttribute('aria-pressed', String(i === period))
@@ -77,5 +78,11 @@ export function sunPanel(change, interrupt) {
     if (!panel.hidden && !panel.contains(e.target) && !trigger.contains(e.target)) close()
   })
   update()
-  return { close }
+  return {
+    close,
+    setPeriod(i) {
+      period = i
+      update()
+    },
+  }
 }
