@@ -2,9 +2,9 @@
 
 从一张平面图开始，用 Blender 按实际尺寸还原住宅，比较家具布局、装修材料和光照。后续计划支持在浏览器中逐房间漫游，对照不同方案。
 
-**v0.2.0 · 首版毛坯房已建好**　工程沿用 v0.1.0 的图纸和暂估值。房屋尚未交付，实测记录为空。家具布局、装修方案和网页尚未开始。
+**v0.0.2 · 首版毛坯房已建好**　工程沿用 v0.1.0 的图纸和暂估值。房屋尚未交付，实测记录为空。家具布局、装修方案和网页尚未开始。
 
-在本机打开 `blender/architecture/shell.blend`，通过场景选择器切换全屋鸟瞰、室内漫游和户型平面。直接看图可打开 `renders/previews/v0.2.0/`。操作、机位、叠图和待核项见 `house/annotations/shell-review.md`。工程、预览和这些本地记录不随 Git 克隆。
+在本机打开 `blender/architecture/shell.blend`，通过场景选择器切换全屋鸟瞰、室内漫游和户型平面。直接看图可打开 `renders/previews/v0.0.2/`。操作、机位、叠图和待核项见 `house/annotations/shell-review.md`。工程、预览和这些本地记录不随 Git 克隆。
 
 本地打开 `house/annotations/plan-review.md` 可查看采用依据并进入可修订的 Excel 尺寸表。表格路径也记录在 `house/house.yaml` 的 `working_dimensions.file` 中。交付后可使用 `house/annotations/site-check.pdf` 和 `house/measurements/site-check.csv`。这些资料不随 Git 克隆。
 

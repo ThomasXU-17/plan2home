@@ -1,6 +1,6 @@
 # Blender 建模约定
 
-v0.2.0 毛坯基准工程为 `blender/architecture/shell.blend`。本机的 `house/annotations/shell-review.md` 记录视角、坐标、校核结果和估算项。
+v0.0.2 毛坯基准工程为 `blender/architecture/shell.blend`。本机的 `house/annotations/shell-review.md` 记录视角、坐标、校核结果和估算项。
 
 ## 尺寸与坐标
 
