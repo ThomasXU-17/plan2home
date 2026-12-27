@@ -6,7 +6,7 @@
 
 公开版用网页代码生成 v0.0.2 的轻量户型，含 12 个空间和 12 个机位。网页源码可还原布局与暂定尺寸，原始图纸、测量记录、Blender 工程和导出模型保留在本机。房屋尚未交付，沿用图纸与估算值，不能用于施工。
 
-Windows 本机双击 [web/start.cmd](web/start.cmd) 可预览。首次安装、两种构建方式、测试和 GitHub Pages 发布流程见[网页说明](web/README.md)。
+已在 GitHub Pages 上用桌面 Chrome 验证。5 个首屏文件的压缩响应正文合计约 154 kB，切换机位无需下载模型。Windows 本机双击 [web/start.cmd](web/start.cmd) 可预览。首次安装、两种构建方式、性能记录和发布流程见[网页说明](web/README.md)。
 
 在本机打开 `blender/architecture/shell.blend`，通过场景选择器切换全屋鸟瞰、室内漫游和户型平面。直接看图可打开 `renders/previews/v0.0.2/`。操作、机位、叠图和待核项见 `house/annotations/shell-review.md`。工程、预览和这些本地记录不随 Git 克隆。
 
