@@ -1,9 +1,11 @@
+import { surfaceField } from './surface-field.js'
 import {
   Scene, OrthographicCamera, PerspectiveCamera, Vector3, Box3, Color, DirectionalLight, DoubleSide,
-  HemisphereLight, Mesh, PlaneGeometry, MeshLambertMaterial, MeshBasicMaterial, CanvasTexture,
-  ShadowMaterial, WebGLRenderer, PCFShadowMap, RepeatWrapping, DataTexture, RGBAFormat,
+  HemisphereLight, Mesh, PlaneGeometry, MeshStandardMaterial, MeshLambertMaterial, MeshBasicMaterial, CanvasTexture,
+  ShadowMaterial, WebGLRenderer, PCFShadowMap, RepeatWrapping, DataTexture, RedFormat,
   SRGBColorSpace, MathUtils, LinearFilter, LinearMipmapLinearFilter, BufferGeometry, Float32BufferAttribute
 } from 'three'
+import { roomMirror } from './room-mirror.js'
 import { installLighting, setExterior } from './lighting.js'
 
 const palette = {
@@ -46,15 +48,14 @@ function shadeMap(tour, x, z, size, base) {
   return tex
 }
 
-function grainMap() {
-  const n = 128, data = new Uint8Array(n*n*4)
+function grainMap(n) {
+  const data = new Uint8Array(n*n)
   let seed = 3
-  for (let i=0; i<data.length; i+=4) {
+  for (let i=0; i<data.length; i++) {
     seed = Math.imul(seed, 1664525) + 1013904223 | 0
-    data[i] = data[i+1] = data[i+2] = seed >>> 24
-    data[i+3] = 255
+    data[i] = seed >>> 24
   }
-  const tex = new DataTexture(data, n, n, RGBAFormat)
+  const tex = new DataTexture(data, n, n, RedFormat)
   tex.magFilter = LinearFilter
   tex.minFilter = LinearMipmapLinearFilter
   tex.generateMipmaps = true
@@ -63,13 +64,15 @@ function grainMap() {
   return tex
 }
 
-function finish(obj, ao, grain, uv) {
+function finish(obj, ao, grain, uv, quality) {
   const name = obj.name
   obj.material.dispose()
   const glass = name === 'glass'
   const color = obj.userData.finish
-  const opacity = color ? .16 : .25
-  const m = new MeshLambertMaterial({color:palette[name] ?? 0xcacaca, transparent:glass,
+  const detailed = color && quality && quality!=='low'
+  const opacity = color ? (detailed ? .085 : .16) : .25
+  const Material = detailed && !glass ? MeshStandardMaterial : MeshLambertMaterial
+  const m = new Material({color:palette[name] ?? 0xcacaca, transparent:glass,
     opacity:glass ? opacity : 1, depthWrite:!glass})
   if (color) m.color.fromArray(color)
   obj.material = m
@@ -77,6 +80,7 @@ function finish(obj, ao, grain, uv) {
   obj.receiveShadow = !glass
   // 接缝也从入射侧挡光，避免低角度阳光沿墙与顶板交界处漏入。
   if (name === 'wall' || name === 'ceiling') m.shadowSide = DoubleSide
+  if (color && quality) return
   if (!['floor','wet','terrace','wall','ceiling'].includes(name)) return
   m.onBeforeCompile = s => {
     s.uniforms.shadeMap = {value:ao}
@@ -118,6 +122,19 @@ function section(walls) {
   return new Mesh(geom,new MeshBasicMaterial({vertexColors:true}))
 }
 
+// 画布和阴影按档限额，触屏使用较小预算。纹理只为当前画质生成。
+export function qualityBudget(quality,w,h,dpr,coarse) {
+  const low = quality==='low', high = quality==='high'
+  const limit = coarse ? [700000,1350000,2300000] : [1100000,2500000,4800000]
+  const pixels = limit[low?0:high?2:1]
+  const target = low ? .86 : high ? Math.min(2.35,Math.max(2,dpr*1.175)) : Math.min(2,Math.max(1.5,dpr))
+  return {
+    ratio:Math.min(target,Math.sqrt(pixels/(w*h))),
+    grain:low ? 128 : high ? 1024 : 512,
+    shadowSize:low ? 1024 : high ? (coarse?2560:4096) : (coarse?2048:3072),
+  }
+}
+
 export function makeWorld(canvas) {
   const gpu = new WebGLRenderer({canvas, antialias:true, alpha:true, powerPreference:'default'})
   gpu.outputColorSpace = SRGBColorSpace
@@ -140,8 +157,11 @@ export function makeWorld(canvas) {
   shadow.receiveShadow = true
   shadow.rotation.x = base.rotation.x = -Math.PI/2
   scene.add(sun, sun.target, hemi, base, shadow)
-  const center = new Vector3(), tex = grainMap()
-  let model, planWalls, ao, map, size, savedLight, savedMode, width, height
+  const center = new Vector3()
+  const finishSun = {value:new Float32Array(2)}
+  const mirror=roomMirror()
+  let tex, quality, bufferRatio, coarse
+  let current, size, savedLight, savedMode, width, height
   const sky = new Color(0xf8fcff)
   function light(day, mode) {
     // 同一束阳光照向鸟瞰与室内。色温和天空补光为晴天视觉近似。
@@ -160,53 +180,102 @@ export function makeWorld(canvas) {
       hemi.intensity = 3.05
     }
     setExterior(day,mode,sun,hemi,sky)
+    finishSun.value.set([day.period===3 ? 0 : evening ? .23 : .66+.34*noon,mode==='inside'?1:0])
+    if (mode==='inside' && current.delivery && quality!=='low') {
+      sky.lerp(new Color(0xd2d9de),finishSun.value[0])
+    }
     gpu.shadowMap.needsUpdate = true
   }
-  function load(group) {
-    if (model) {
-      scene.remove(model)
-      model.traverse(o => {o.geometry?.dispose();o.material?.dispose()})
-      map.dispose()
-      ao.dispose()
+  function coatModel(target) {
+    const {model,delivery,planWalls,ao,uv}=target
+    target.field?.dispose()
+    target.field=null
+    if (delivery && quality==='high') {
+      const gl=gpu.getContext()
+      target.field=surfaceField(model,coarse || gl.getParameter(gl.MAX_3D_TEXTURE_SIZE)<320)
     }
-    model = group
-    const box = new Box3().setFromObject(model)
-    box.getCenter(center)
-    const extent = box.getSize(new Vector3())
-    size = Math.max(extent.x,extent.z)
-    const span = size*1.55
-    const {tour} = model.userData
-    planWalls=section(tour.walls)
-    ao = shadeMap(tour,center.x,center.z,span,false)
-    const uv = new Vector3(center.x,center.z,span)
+    const {field}=target
+    const reflection=field ? {...mirror.uniforms,roomField:{value:field}} : mirror.uniforms
     model.traverse(o => {
-      if (!o.isMesh) return
-      finish(o,ao,tex,uv)
-      installLighting(o)
+      if (!o.isMesh || o===planWalls) return
+      finish(o,ao,tex,uv,quality)
+      installLighting(o,quality,tex,finishSun,reflection)
     })
-    model.add(planWalls)
-    map = shadeMap(tour,center.x,center.z,span,true)
-    base.material.map = map
+  }
+  function disposeModel({model,map,ao,field}) {
+    model.traverse(o => {o.geometry?.dispose();o.material?.dispose()})
+    map?.dispose()
+    ao?.dispose()
+    field?.dispose()
+  }
+  function load(group,box=new Box3().setFromObject(group)) {
+    // 先在独立模型上准备材质、贴图和剖面。失败时原场景与镜面仍可使用。
+    const next={model:group}
+    const origin=box.getCenter(new Vector3())
+    const extent = box.getSize(new Vector3())
+    const nextSize=Math.max(extent.x,extent.z)
+    const span=nextSize*1.55
+    const {tour}=group.userData
+    try {
+      next.planWalls=section(tour.walls)
+      group.add(next.planWalls)
+      next.delivery=group.children.some(o=>o.userData.finish)
+      next.ao=next.delivery ? null : shadeMap(tour,origin.x,origin.z,span,false)
+      next.uv=new Vector3(origin.x,origin.z,span)
+      if(tex) coatModel(next)
+      next.map=shadeMap(tour,origin.x,origin.z,span,true)
+      // 在释放旧场景之前运行新材质的着色器钩子。
+      if(current) gpu.compile(group,eye,scene)
+    } catch(error) {
+      disposeModel(next)
+      throw error
+    }
+    if(current) {
+      mirror.dispose()
+      scene.remove(current.model)
+      disposeModel(current)
+    }
+    current=next
+    center.copy(origin)
+    size=nextSize
+    base.material.map = next.map
     base.scale.setScalar(span)
     shadow.scale.setScalar(span*2.5)
     base.position.set(center.x,box.min.y-.006,center.z)
     shadow.position.copy(base.position)
     shadow.position.y -= .005
-    scene.add(model)
+    scene.add(group)
     const rad = .84*size
     Object.assign(sun.shadow.camera,{left:-rad,right:rad,top:rad,bottom:-rad,near:.08,far:size*4})
     sun.shadow.camera.updateProjectionMatrix()
     savedMode = null
-    return {center:center.clone(), size, box}
+    return {center:origin, size, box, delivery:next.delivery}
   }
-  function resize(w,h,quality) {
-    width = w; height = h
-    const target = quality==='low' ? .86 : quality==='high' ? Math.max(1.5,devicePixelRatio) : Math.min(devicePixelRatio,1.65)
-    const maxPixels = quality==='high' ? 5100000 : quality==='auto' ? 2700000 : 1300000
-    const ratio = Math.min(target,Math.sqrt(maxPixels/(w*h)),2)
-    gpu.setDrawingBufferSize(w,h,ratio)
+  function resize(w,h,next='medium') {
+    coarse = window.matchMedia('(pointer: coarse)').matches
+    const {ratio,grain,shadowSize} = qualityBudget(next,w,h,devicePixelRatio,coarse)
+    const shadowEdge = Math.min(shadowSize,gpu.capabilities.maxTextureSize)
+    if (quality!==next || sun.shadow.mapSize.x!==shadowEdge) {
+      mirror.dispose()
+      quality = next
+      tex?.dispose()
+      tex = grainMap(grain)
+      if (current) coatModel(current)
+      savedMode = null
+      sun.shadow.map?.dispose()
+      sun.shadow.map = null
+      sun.shadow.mapSize.set(shadowEdge,shadowEdge)
+      sun.shadow.radius = quality==='low' ? 1 : quality==='high' ? 4 : 3
+      gpu.shadowMap.needsUpdate = true
+      gpu.renderLists.dispose()
+    }
+    if (width!==w || height!==h || bufferRatio!==ratio) {
+      width=w; height=h; bufferRatio=ratio
+      gpu.setDrawingBufferSize(w,h,ratio)
+    }
   }
   function draw(s) {
+    const {model,planWalls,delivery}=current
     const inside = s.mode === 'inside'
     if (savedMode !== s.mode) {
       const plan = s.mode==='plan'
@@ -239,8 +308,14 @@ export function makeWorld(canvas) {
       ortho.lookAt(s.pos)
     }
     cam.updateProjectionMatrix()
+    let extraCalls=0, extraTris=0
+    if (inside && delivery && quality!=='low') {
+      const pass=mirror.render(gpu,scene,eye,quality,coarse)
+      extraCalls=pass?.calls??0
+      extraTris=pass?.triangles??0
+    } else mirror.dispose()
     gpu.render(scene,cam)
-    return {cam, calls:gpu.info.render.calls, tris:gpu.info.render.triangles}
+    return {cam,calls:gpu.info.render.calls+extraCalls,tris:gpu.info.render.triangles+extraTris}
   }
   return {load,resize,draw}
 }

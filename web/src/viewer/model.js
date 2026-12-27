@@ -22,7 +22,7 @@ const tuple = (p, size) => Array.isArray(p) && p.length === size
 const label = s => typeof s === 'string' && /^[\p{L}\p{N} ._·（）()-]{1,40}$/u.test(s)
 const fraction = v => Number.isFinite(v) && v >= 0 && v <= 1
 
-function validateTour(tour) {
+export function validateTour(tour) {
   fields(tour, 'views', 'walls', 'floors')
   const { views, floors, walls } = tour
   check(list(views, 128) && list(floors, 128) && list(walls, 4096))

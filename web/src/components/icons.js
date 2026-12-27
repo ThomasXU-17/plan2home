@@ -1,5 +1,6 @@
 // 只拼接固定图形，房间名等外部数据不进入 SVG。
 const shapes = {
+  branch: '<path d="M6 7v10M6 14c0-6 12 0 12-7"/><circle cx="6" cy="5" r="2.4"/><circle cx="6" cy="19" r="2.4"/><circle cx="18" cy="5" r="2.4"/>',
   box: '<path d="m12 2 9 5v10l-9 5-9-5V7l9-5Z M3 7l9 5 9-5 M12 12v10"/>',
   plan: '<rect x="3" y="3" width="18" height="18" rx="1.5"/><path d="M3 11h5m4 0h2V3m0 8v5m0 4v1m0-7h7"/>',
   walk: '<circle cx="14" cy="4.4" r="2"/><path d="m5 13 1.5-3.5L12 8l3 4 4 1m-7-5-2 7 4.5 2.5 1.5 4M10 15l-2 5-4 1.5"/>',

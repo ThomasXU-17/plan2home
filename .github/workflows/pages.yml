@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    tags: [v0.0.4]
+    tags: [v0.0.5]
 
 permissions: {}
 
@@ -82,13 +82,13 @@ jobs:
         uses: actions/deploy-pages@v5.0.1
 
   release:
-    name: 发布 v0.0.4 样板房漫游与室内照明
-    if: github.event_name == 'push' && github.ref == 'refs/tags/v0.0.4' && github.event.created == true
+    name: 发布 v0.0.5 版本分支与画质切换
+    if: github.event_name == 'push' && github.ref == 'refs/tags/v0.0.5' && github.event.created == true
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: 仅使用已推送的 v0.0.4 标签创建正式版本
+      - name: 仅使用已推送的 v0.0.5 标签创建正式版本
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -96,12 +96,23 @@ jobs:
           cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
           [打开三维漫游](https://thomasxu-17.github.io/plan2home/)
 
-          - 默认进入样板 01。毛坯、样板和装修共用 18 个机位，装修暂用样板。
-          - 可单独调整基础、氛围和重点照明，或切换白天关灯、白天开灯、傍晚和夜间全屋开灯。
-          - 提供自然漫游、广角展示和四季日照。切到毛坯暂停室内照明，返回时恢复时段和亮度。
-          - 使用网页参数生成几何，无需下载工程、照片或 GLB。硬装、材质和光照均为估算。
+          - 点“装修”旁的分支按钮，在浮窗中查看版本及其来源。点圆点或名称切换版本，浮窗自动收起。网页只提供选择功能。
+          - 当前可选毛坯房和样板 01，装修暂用样板。有独立装修分支后，首次进入装修会打开最近修改的分支，之后在本次浏览中记住上次选择。
+          - 左下角可切换流畅、高清和极致三档画质。默认高清，切换时保留视角和灯光。
+          - 改进样板房的材质、室内光影与镜面效果。尺寸、材质和光照均为估算，不能用于施工。
 
-          通用代码采用 [GPL-3.0-only](https://github.com/ThomasXU-17/plan2home/blob/v0.0.4/LICENSE.md)。具体户型、机位数据与装修方案不在代码许可范围内，详见[许可说明](https://github.com/ThomasXU-17/plan2home/blob/v0.0.4/README.md#开源许可)。
+          通用代码采用 [GPL-3.0-only](https://github.com/ThomasXU-17/plan2home/blob/v0.0.5/LICENSE.md)。具体户型、机位数据与装修方案不在代码许可范围内，详见[许可说明](https://github.com/ThomasXU-17/plan2home/blob/v0.0.5/README.md#开源许可)。
           NOTES
-          gh release create v0.0.4 --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title 'v0.0.4 · 样板房漫游与室内照明' --notes-file "$RUNNER_TEMP/notes.md"
+          gh release create v0.0.5 --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
+            --title 'v0.0.5 · 版本分支与画质切换' --notes-file "$RUNNER_TEMP/notes.md"
+
+      - name: 确认新版已公开后删除原 v0.0.4 Release，保留标签
+        if: github.repository == 'ThomasXU-17/plan2home'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          releases="repos/$GITHUB_REPOSITORY/releases"
+          gh api "$releases/latest" | jq -e '.tag_name == "v0.0.5" and .draft == false and .prerelease == false'
+          gh api "$releases/499607487" | jq -e '.tag_name == "v0.0.4" and (.assets | length) == 0'
+          gh api --method DELETE "$releases/499607487"

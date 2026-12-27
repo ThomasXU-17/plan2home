@@ -1,3 +1,5 @@
+import { prepareSurface, surfaceShader, surfaceVaryings } from './surfaces.js'
+
 // 样板 01 灯位估算，单位米。平面 X 向右、Y 向上，Z 为离地高度。
 // 单区按两列、两排给出四盏筒灯。前四项是区间边界，后六项依次是两列 X、两排 Y、灯高、灯槽边距。
 // 着色器按下列分区顺序匹配洗墙灯和柜灯，编号从 0 开始。
@@ -175,7 +177,8 @@ vec3 litSurface(vec3 p,vec3 normalIn,vec3 base,vec3 outdoor,float kind){
       float dz=2.751-p.z;
       float fill=exp(-max(0.0,dz)*2.3-abs(line)*1.75);
       float rim=exp(-19.0*abs(line)-9.0*abs(dz));
-      energy.y=0.073+0.51*fill+1.2*rim;
+      float lip=smoothstep(2.539,2.615,p.z)*(1.0-smoothstep(2.674,2.749,p.z));
+      energy.y=0.073+0.51*fill+1.2*rim+0.79*lip*exp(-3.6*abs(line));
     }
     if(i==0){
       energy.z=wallLamp(p,n,washer[0])+wallLamp(p,n,washer[1]);
@@ -220,14 +223,51 @@ function inject(source, marker, replacement) {
   return source.replace(marker, replacement)
 }
 
+// 玻璃仍走透明队列，不参与阴影和体素遮蔽。只有与当前反射面吻合的门扇采样镜像。
+function installGlass(m,mirror) {
+  m.customProgramCacheKey=()=> 'delivery-glass-v1'
+  m.onBeforeCompile=s=>{
+    const common='varying vec3 glassPoint, glassNormal;\n'
+    Object.assign(s.uniforms,mirror)
+    s.vertexShader=common+inject(s.vertexShader,'#include <begin_vertex>',`
+      #include <begin_vertex>
+      glassPoint=position;
+      glassNormal=normal;
+    `)
+    s.fragmentShader=common+`
+      uniform mat4 mirrorMatrix;
+      uniform vec4 mirrorPlane;
+      uniform sampler2D roomMirror;
+    `+inject(s.fragmentShader,'#include <opaque_fragment>',`
+      float facing=abs(dot(normalize(glassNormal),normalize(cameraPosition-glassPoint)));
+      float rim=pow(1.0-min(1.0,facing),3.0);
+      diffuseColor.a=0.073+0.19*rim;
+      if(glassPoint.x>3.4 && abs(glassPoint.z+1.94)<0.05) {
+        diffuseColor.a=0.115+0.07*rim;
+        outgoingLight*=vec3(0.61,0.79,0.62);
+      }
+      if(dot(glassNormal,mirrorPlane.xyz)>0.99 && abs(dot(mirrorPlane,vec4(glassPoint,1.0)))<0.003){
+        vec4 q=mirrorMatrix*vec4(glassPoint,1.0);
+        vec3 room=textureLod(roomMirror,q.xy/q.w*0.5+0.5,0.85).rgb;
+        outgoingLight=mix(outgoingLight,room*vec3(0.84,0.98,1.0),0.84);
+        diffuseColor.a+=0.065;
+      }
+      #include <opaque_fragment>
+    `)
+  }
+}
+
 // fixture 由样板几何提供，0 是受光面，1–3 是对应灯组，4 是暗圈。
 // 保留原先的纹理、遮蔽和程序缓存标识，避免和毛坯或其他材质共用错误的着色器。
-export function installLighting(obj) {
+export function installLighting(obj, quality, grain, sun, mirror) {
+  if (obj.name==='glass' && obj.userData.finish && (quality==='high'||quality==='medium'))return installGlass(obj.material,mirror)
   if (!obj.userData.finish || !obj.geometry.attributes.fixture || obj.name==='glass') return
   const m = obj.material
   const surfaceHook = m.onBeforeCompile
   const key = m.customProgramCacheKey()
-  m.customProgramCacheKey = () => key+'|delivery-lighting-v1'
+  const pbr = quality==='medium' || quality==='high'
+  if (quality) prepareSurface(obj)
+  m.customProgramCacheKey = () => key+'|delivery-lighting-v1|'+(quality??'basic')
   m.onBeforeCompile = (s,r) => {
     surfaceHook.call(m,s,r)
     Object.assign(s.uniforms,uniforms)
@@ -237,6 +277,49 @@ export function installLighting(obj) {
       roomNormal=vec3(normal.x,-normal.z,normal.y);
       lampKind=fixture;
     `)
+    if (quality) {
+      s.vertexShader = surfaceVaryings+'attribute vec4 coat; attribute vec2 detail;\n'+
+        inject(s.vertexShader,'#include <begin_vertex>',`
+          #include <begin_vertex>
+          finishCoat=coat;
+          finishDetail=detail;
+        `)
+      s.fragmentShader = surfaceVaryings+inject(s.fragmentShader,'#include <color_fragment>',
+        '#include <color_fragment>\n diffuseColor.rgb=finishCoat.rgb;')
+    }
+    if (pbr) {
+      s.uniforms.finishGrain = {value:grain}
+      s.uniforms.finishSun = sun
+      Object.assign(s.uniforms,mirror)
+      s.fragmentShader = varyings+shader+surfaceShader(quality,grain.image.width)+
+        inject(s.fragmentShader,'#include <roughnessmap_fragment>',`
+          #include <roughnessmap_fragment>
+          roughnessFactor=finishCoat.a;
+          diffuseColor.rgb=surfaceColor(roomPoint,roomNormal,finishCoat.rgb,floor(finishDetail.y*255.0+0.5));
+        `)
+      s.fragmentShader = inject(s.fragmentShader,'#include <metalnessmap_fragment>',`
+        #include <metalnessmap_fragment>
+        metalnessFactor=finishDetail.x;
+      `)
+      s.fragmentShader = inject(s.fragmentShader,'#include <opaque_fragment>',`
+        outgoingLight=shadeRoom(roomPoint,normalize(roomNormal),diffuseColor.rgb,outgoingLight,reflectedLight.directDiffuse,
+          lampKind,roughnessFactor,metalnessFactor);
+        #include <opaque_fragment>
+      `)
+      return
+    }
+    if (quality==='low') {
+      s.uniforms.finishGrain = {value:grain}
+      s.fragmentShader = 'uniform sampler2D finishGrain;\n'+
+        inject(s.fragmentShader,'#include <alphamap_fragment>',`
+          #include <alphamap_fragment>
+          vec2 surfaceUv=abs(roomNormal.z)>0.5?roomPoint.xy:
+            vec2(abs(roomNormal.x)>0.5?roomPoint.y:roomPoint.x,roomPoint.z);
+          float noiseValue=texture2D(finishGrain,surfaceUv*0.19).r;
+          float contact=mix(0.76,1.0,smoothstep(0.0,0.35,roomPoint.z));
+          diffuseColor.rgb*=(0.94+0.12*noiseValue)*mix(contact,1.0,abs(roomNormal.z));
+        `)
+    }
     s.fragmentShader = varyings+shader+inject(s.fragmentShader,'#include <opaque_fragment>',`
       outgoingLight=litSurface(roomPoint,roomNormal,diffuseColor.rgb,outgoingLight,lampKind);
       #include <opaque_fragment>

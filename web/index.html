@@ -28,8 +28,17 @@
     <div id="versions" class="seg" role="group" aria-label="房屋版本" aria-describedby="source">
       <button data-version="shell" aria-pressed="false" disabled>毛坯</button>
       <button data-version="sample" aria-pressed="false" disabled>样板</button>
-      <button data-version="renovation" aria-pressed="false" title="装修方案暂用样板" disabled>装修</button>
+      <button data-version="renovation" aria-pressed="false" disabled>装修</button>
     </div>
+    <button id="branchToggle" data-i="branch" aria-haspopup="dialog" aria-controls="branchPanel" aria-expanded="false" aria-label="版本分支" title="版本分支" disabled><span>分支</span></button>
+    <section id="branchPanel" class="surface" role="dialog" aria-label="版本分支" hidden>
+      <div class="section-title">版本分支<button id="closeBranches" data-i="close" aria-label="关闭版本分支"></button></div>
+      <div id="branchScroll">
+        <div id="branchMap"><svg aria-hidden="true"></svg></div>
+      </div>
+      <p id="branchNote" hidden></p>
+      <p id="branchError" role="alert" hidden></p>
+    </section>
     <button id="help" data-i="help" title="操作指南" aria-label="操作指南"></button>
     <button id="expand" data-i="expand" title="全屏" aria-label="全屏"></button>
   </div>
@@ -89,8 +98,29 @@
     <p>暂按图上为北，未计周边建筑和树木遮挡。</p>
   </section>
   <div id="hud" class="surface">
-    <button id="stats" data-i="activity" aria-expanded="false"><span>渲染性能</span><b id="live">准备中</b><span data-i="up"></span></button>
+    <button id="qualityToggle" aria-haspopup="dialog" aria-expanded="false" aria-controls="quality" title="切换画质">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2" y="4" width="20" height="14" rx="2.5"/><path d="M8 21h8m-4-3v3M5 14l4-4 3.5 3.5 3-3 3.5 3.5"/>
+      </svg>
+      画质<strong id="qualityName">高清模式</strong><span data-i="up"></span>
+    </button>
+    <i aria-hidden="true"></i>
+    <button id="stats" data-i="activity" title="渲染性能" aria-label="渲染性能" aria-describedby="live" aria-expanded="false" aria-controls="metrics"><span>渲染性能</span><b id="live">准备中</b><span data-i="up"></span></button>
   </div>
+  <section id="quality" class="surface" role="dialog" aria-label="画质设置" hidden>
+    <div class="section-title">画质设置<button id="closeQuality" data-i="close" aria-label="关闭画质设置"></button></div>
+    <div class="quality-options" role="group" aria-label="画质模式">
+      <button data-q="low" aria-pressed="false">
+        <span>低</span><span><strong>流畅模式</strong><small>轻量材质与基础阴影</small></span><span data-i="check"></span>
+      </button>
+      <button data-q="medium" aria-pressed="true">
+        <span>中</span><span><strong>高清模式</strong><small>精细纹理、环境反射与镜柜倒影</small></span><span data-i="check"></span>
+      </button>
+      <button data-q="high" aria-pressed="false">
+        <span>高</span><span><strong>极致模式</strong><small>动态倒影与全屋接触阴影，负载较高</small></span><span data-i="check"></span>
+      </button>
+    </div>
+  </section>
   <section id="metrics" class="surface" hidden>
     <div class="section-title">实时渲染检测<button data-i="close" id="closeStats" aria-label="关闭性能面板"></button></div>
     <dl>
@@ -101,8 +131,6 @@
       <div><dt>三角面</dt><dd id="tris">—</dd></div>
       <div><dt>绘制调用</dt><dd id="calls">—</dd></div>
     </dl>
-    <div class="section-title quality">渲染精度</div>
-    <div class="seg" id="quality"><button data-q="low">流畅</button><button data-q="auto" aria-pressed="true">自适应</button><button data-q="high">清晰</button></div>
     <p id="result" aria-live="polite">静止时暂停绘制。测试会让当前视角转动 5 秒，再恢复原位。</p>
     <button id="test" class="primary" data-i="activity">开始性能测试</button>
   </section>
@@ -119,7 +147,8 @@
   <p>默认使用自然漫游，步速较慢。点右上角的广角展示可在原地看得更广。切换会重置缩放，换房时保留所选模式。</p>
   <p>点击空间标注或导航列表进入室内。拖动环顾，W A S D 或方向键移动，手机用左下角摇杆。按 Esc 返回鸟瞰。</p>
   <h3>房屋版本与室内照明</h3>
-  <p>顶部可原位切换毛坯、样板和装修。装修方案暂用样板 01。遇到新增柜体挡住当前位置，会返回当前机位。</p>
+  <p>点“分支”查看各版本的来源，点圆点或名称切换，按 Esc 关闭。切换时保留视角，遇到新增柜体挡住当前位置，会返回当前机位。</p>
+  <p>“装修”优先回到本次浏览选过的装修方案。刷新后首次点击会打开最近修改的方案。暂无独立装修时沿用样板 01。</p>
   <p>右下角可选白天关灯、白天开灯、傍晚或夜间全屋开灯，也可分别调节三组亮度。毛坯和俯视会暂停室内照明。灯光效果仅供参考。</p>
   <h3>户型与本地模型</h3>
   <p>毛坯房依据交付前图纸搭建，部分尺寸为估算，不能用于施工。也可打开 Plan2Home 导出的 GLB，文件仅在浏览器内读取，刷新后回到初始户型。</p>
@@ -127,8 +156,8 @@
   <button id="upload" class="open" data-i="folder" aria-label="打开模型" title="打开本机 Plan2Home GLB，不上传"><span>打开模型</span></button>
   <h3>日照模拟</h3>
   <p>点太阳选择季节和时段。曲线表示当天太阳高度的变化，方位角从正北顺时针计算。傍晚时刻随季节调整。切换机位会保留日照设置。</p>
-  <h3>渲染性能</h3>
-  <p>左下角可切换精度或测速。测试时请让网页保持在前台，结果受设备与刷新率影响。</p>
+  <h3>画质与渲染性能</h3>
+  <p>点左下角“画质”可选流畅、高清或极致模式，默认高清。切换时保留当前视角和灯光。点旁边的渲染性能按钮可查看分辨率和测速。测试时请让网页保持在前台，结果受设备与刷新率影响。</p>
 </dialog>
 <script type="module" src="./src/main.js"></script>
 </body>

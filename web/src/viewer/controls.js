@@ -102,7 +102,12 @@ export function controls(canvas,stick,s,refresh,reset,leave) {
     e.preventDefault();keys.add(e.code);refresh()
   })
   window.addEventListener('keyup',e=>keys.delete(e.code))
-  window.addEventListener('blur',()=>{keys.clear();pointers.clear();releaseStick()})
+  function cancel() {
+    keys.clear()
+    pointers.clear()
+    releaseStick()
+  }
+  window.addEventListener('blur',cancel)
   function tick(dt,walls){
     if(s.mode!=='inside'||(!keys.size&&!joyX&&!joyZ)) return false
     const active=(a,b)=>Number(keys.has(a)||keys.has(b))
@@ -113,5 +118,5 @@ export function controls(canvas,stick,s,refresh,reset,leave) {
     move(s,v.x*c+v.z*sn,v.z*c-v.x*sn,walls)
     return true
   }
-  return {zoom,tick}
+  return {zoom,tick,cancel}
 }

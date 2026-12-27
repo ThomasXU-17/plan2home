@@ -1,11 +1,12 @@
 import './styles/main.css'
-import { Vector3 } from 'three'
+import { Box3, Vector3 } from 'three'
 import { makeWorld } from './viewer/world.js'
-import { loadModel, MAX_MODEL_BYTES } from './viewer/model.js'
+import { loadModel, MAX_MODEL_BYTES, validateTour } from './viewer/model.js'
 import { blocked, controls, setWalkMode } from './viewer/controls.js'
 import { icon, roomIcon } from './components/icons.js'
 import { sunPanel } from './components/sun-panel.js'
-import { createComparison } from './viewer/sample.js'
+import { versionTree } from './viewer/versions.js'
+import { branchPanel } from './components/branch-panel.js'
 import { lightingPanel } from './components/lighting-panel.js'
 
 const $=id=>document.getElementById(id)
@@ -17,7 +18,7 @@ const dialog=document.querySelector('dialog'), body=document.body
 const small=matchMedia('(max-width:960px)'), touch=matchMedia('(pointer:coarse)')
 const canvas=$('scene'), stage=$('stage')
 const s={mode:'orbit',pos:new Vector3(),zoom:1}
-let renderer, tour, orbiting=false, active=0, labels=true, quality='auto'
+let renderer, tour, orbiting=false, active=0, labels=true, quality='medium'
 let pins=[], width=1,height=1, frame=0, last=0, sampling=null, idleTimer=0
 let updateTime, startTime, sceneFrames, needsTiming, modelStart=0, noticeTimer
 let manualFold=small.matches
@@ -57,19 +58,25 @@ function interrupt() {
   setSpin(false)
   invalidate()
 }
-const versions={
-  shell:{model:'shell',label:'毛坯房'},
-  sample:{model:'01-delivery',label:'样板 01'},
-  renovation:{model:'01-delivery',label:'暂用样板'},
-}
-let indoor, version
+const versions=versionTree()
+let indoor, version, lastRenovation
 const sunlight=sunPanel(day=>{
   indoor?.time(day.period)
   s.daylight=day
   invalidate()
 },interrupt)
 indoor=lightingPanel({sunlight,interrupt,invalidate})
+const branches=branchPanel(versions,()=>{
+  input.cancel()
+  qualityPanel(false)
+  panel(false)
+  indoor.close()
+  sunlight.close()
+  if(small.matches) fold(true)
+},chooseVersion)
 const input=controls(canvas,$('joystick'),s,interrupt,()=>select(s.mode,active),()=>{
+  if(branches.close(true)) return
+  if(!$('quality').hidden) return qualityPanel(false,true)
   if(indoor.close(true)) return
   if(!$('sunPanel').hidden) return sunlight.close(true)
   if(sampling) return stopTest(true)
@@ -133,7 +140,7 @@ function select(mode,id=active) {
   const interior=mode==='inside'
   const before=s.mode
   s.mode=mode
-  indoor.view(versions[version]?.model==='01-delivery',mode)
+  indoor.view(s.finished,mode)
   body.classList.toggle('interior',interior)
   if(interior) {
     active=(id+tour.views.length)%tour.views.length
@@ -287,11 +294,36 @@ for(const el of all('[data-walk]')) el.onclick=()=>{
   interrupt()
   applyWalkMode(el.dataset.walk)
 }
+function qualityPanel(open,restoreFocus=false) {
+  if(open) {
+    panel(false)
+    indoor.close()
+    sunlight.close()
+    if(small.matches) fold(true)
+  }
+  show('quality',open)
+  $('qualityToggle').setAttribute('aria-expanded',String(open))
+  if(open) $('quality').querySelector('[aria-pressed=true]').focus()
+  else if(restoreFocus) $('qualityToggle').focus()
+}
+$('qualityToggle').onclick=()=>qualityPanel($('quality').hidden)
+$('closeQuality').onclick=()=>qualityPanel(false,true)
+function dismissQuality(e) {
+  if(!$('quality').hidden && !$('quality').contains(e.target) && !$('qualityToggle').contains(e.target)) {
+    qualityPanel(false)
+  }
+}
+document.addEventListener('pointerdown',dismissQuality)
+document.addEventListener('focusin',dismissQuality)
 for(const el of all('[data-q]')) el.onclick=()=>{
-  stopTest(true)
-  quality=el.dataset.q
-  for(const other of all('[data-q]')) toggle(other,other===el)
-  resize()
+  if(quality!==el.dataset.q) {
+    stopTest(true)
+    quality=el.dataset.q
+    text('qualityName',el.querySelector('strong').textContent)
+    for(const other of all('[data-q]')) toggle(other,other===el)
+    resize()
+  }
+  qualityPanel(false,true)
 }
 $('in').onclick=()=>input.zoom(1.18)
 $('out').onclick=()=>input.zoom(1/1.18)
@@ -337,29 +369,37 @@ document.onfullscreenchange=()=>{
   $('expand').setAttribute('aria-label',$('expand').title)
 }
 if(!document.fullscreenEnabled) show('expand',false)
-function markVersion(id,source) {
-  version=id
+function markVersion(node,source,kind) {
+  version=node
+  if(node?.kind==='renovation') lastRenovation=node.id
   text('source',source)
-  $('source').dataset.fallback=String(id==='renovation')
+  $('source').title=source
+  $('source').dataset.fallback=String(kind==='renovation' && node?.kind==='sample')
+  branches.mark(node)
   for (const button of all('[data-version]')) {
-    toggle(button,button.dataset.version===id)
+    toggle(button,button.dataset.version===kind)
     button.disabled=false
   }
 }
 
-function install(group,bytes,source,started,id=null) {
+function install(group,bytes,source,started,node=null,kind=node?.kind) {
   // 外部文件可能使用不同的坐标系，只在内置方案间保留当前位置。
-  const pose=version && id ? {
+  const pose=version && node ? {
     yaw:s.yaw,pitch:s.pitch,pos:s.pos.clone(),fov:s.fov,zoom:s.zoom,
   } : null
+  const nextTour=group.userData.tour
+  if(node) validateTour(nextTour)
+  const box=new Box3().setFromObject(group)
+  const nextFit=framing(group,box.getCenter(new Vector3()))
+  if(!(nextFit.w>0 && nextFit.h>0 && Number.isFinite(nextFit.w+nextFit.h))) throw new Error('场景范围无效')
+  const {center,size,delivery}=renderer.load(group,box)
   stopTest(true)
-  const {center,size}=renderer.load(group)
   s.center=center;s.size=size
-  s.fit=framing(group,center)
-  tour=group.userData.tour
+  s.fit=nextFit
+  s.finished=delivery
+  tour=nextTour
   if(!pose) active=0
   needsTiming=true;modelStart=started
-  markVersion(id,source)
   text('bytes',bytes?(bytes/1000000).toFixed(2)+' MB':'程序生成')
   text('live','就绪')
   text('result','静止时暂停绘制。测试会让当前视角转动 5 秒，再恢复原位。')
@@ -370,22 +410,30 @@ function install(group,bytes,source,started,id=null) {
       toast('此处有新增构件，已回到当前机位。')
     } else Object.assign(s,pose)
   }
+  markVersion(node,source,kind)
 }
 
-function chooseVersion(id) {
-  if(id===version) return
-  const {model,label}=versions[id]
-  if(versions[version]?.model===model) {
-    // 装修尚未建模，与样板共用当前场景、镜头及自定义灯光。
-    markVersion(id,label)
-    return
+function chooseVersion(node,kind=node.kind) {
+  const label=kind==='renovation' && node.kind==='sample' ? '暂用样板' : node.label
+  if(node===version) {
+    // 从“暂用样板”回到样板，保留场景与自定义灯光。
+    return markVersion(node,label,kind)
   }
   const started=performance.now()
-  install(createComparison(model==='01-delivery'),0,label,started,id)
+  install(node.create(),0,label,started,node,kind)
 }
 text('release','v'+__VERSION__)
 for(const button of all('[data-version]')){
-  button.onclick=()=>chooseVersion(button.dataset.version)
+  const kind=button.dataset.version
+  if(kind==='renovation' && versions.shortcut(kind).kind==='sample') button.title='装修方案暂用样板'
+  button.onclick=()=>{
+    const node=versions.shortcut(kind,lastRenovation)
+    try {
+      chooseVersion(node,kind)
+    } catch {
+      toast('无法打开“'+node.label+'”，请重试或选择其他版本。')
+    }
+  }
 }
 $('upload').onclick=()=>{interrupt();$('file').click()}
 $('file').onchange=async e=>{
@@ -428,7 +476,7 @@ async function boot(){
       const data=await res.arrayBuffer()
       install(await loadModel(data),data.byteLength,'毛坯房 · 本地',0)
     } else {
-      chooseVersion('sample')
+      chooseVersion(versions.shortcut('sample'))
     }
   } catch(err) { showError(err.message) }
 }
