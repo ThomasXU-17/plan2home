@@ -2,7 +2,23 @@
 
 从一张平面图开始，用 Blender 按实际尺寸还原住宅，在浏览器中逐房间漫游，后续比较家具布局、装修材料和光照。
 
-**v0.0.5 · [打开三维漫游](https://thomasxu-17.github.io/plan2home/)**　默认进入样板 01。用顶部的“毛坯”“样板”“装修”在同一位置比较。公开版的“装修”仍显示“暂用样板”。本机版保留了[装修 01 · 静奢](blender/designs/01-quiet-luxury/design.md)的书房，并据此完成[装修 02 · 静奢auto](blender/designs/02-quiet-luxury-auto/design.md)的全屋试排。启动本机版后可[进入客厅](http://127.0.0.1:4173/?auto)或[直达原书房](http://127.0.0.1:4173/?study)。
+**v0.0.5 · [打开三维漫游](https://thomasxu-17.github.io/plan2home/)**　公开网页默认进入样板 01，“装修”显示“暂用样板”。在本机从源码构建后，可以对比毛坯房、样板 01、[装修 01 · 静奢](blender/designs/01-quiet-luxury/design.md)和[装修 02 · 静奢auto](blender/designs/02-quiet-luxury-auto/design.md)。
+
+## 一键构建全部装修分支
+
+准备好 Git、Node.js 22 或 24（含 npm）和 Blender 5.3。首次运行需要联网安装网页依赖。Windows 克隆后双击 [web/build-models.cmd](web/build-models.cmd) 即可，也可以在终端运行以下命令。
+
+```sh
+git clone https://github.com/ThomasXU-17/plan2home.git
+cd plan2home
+npm --prefix web run start:all
+```
+
+构建完成后打开[本机预览](http://127.0.0.1:4173/)，可[进入客厅](http://127.0.0.1:4173/?auto)或[直达书房](http://127.0.0.1:4173/?study)。以后双击 [web/start.cmd](web/start.cmd) 或运行 `npm --prefix web start` 即可复用已构建的网页。更新建模源码后再运行一次一键构建。
+
+无需下载模型、工作簿或参考图。Git 只同步[户型毫米值](blender/architecture/dimensions.json)与建模、校验和导出源码。每次构建使用独立目录，原有手工工程和导出副本保持不变。只构建、保留可编辑工程或指定 Blender 路径见[构建说明](web/README.md#从源码构建所有装修分支)。
+
+## 漫游与对照
 
 点“装修”旁的按钮打开[分支图](web/README.md#维护版本分支)。点圆点或名称即可切换版本，浮窗随即收起。本机加载两个装修模型后，可在分支图里比较书房和全屋两版。进入全屋方案的室内漫游，点“电视归位”或“推至观影位”可比较两种布局。左下角“画质”提供流畅、高清和极致三档，默认高清。
 

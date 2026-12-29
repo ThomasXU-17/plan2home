@@ -13,6 +13,11 @@ const required = [
   '.github/workflows/ci.yml', '.github/workflows/pages.yml', '.github/pull_request_template.md',
   'scripts/quality/check-repo.mjs', 'web/package.json', 'web/package-lock.json',
   'web/check-dist.mjs', 'web/src/main.js', 'web/tests/dist.mjs',
+  'web/build-models.cmd', 'web/build-models.mjs', 'scripts/export/export-web.py',
+  'blender/architecture/build.py', 'blender/architecture/dimensions.json',
+  'blender/designs/01-delivery/build.py',
+  ...['build', 'chair', 'flora', 'verify', 'export'].map(name => 'blender/designs/01-quiet-luxury/' + name + '.py'),
+  ...['build', 'bedrooms', 'living', 'verify', 'export'].map(name => 'blender/designs/02-quiet-luxury-auto/' + name + '.py'),
   ...process.argv.slice(2).map(path => posix.normalize(path.replaceAll('\\', '/'))),
 ]
 const privatePaths = [
@@ -21,6 +26,10 @@ const privatePaths = [
   'blender/architecture/shell.blend', 'renders/previews/view.jpg', 'exports/glb/shell.glb',
   'web/public/models/common/shell.glb', 'web/public/data/views.json', 'web/node_modules/lib/index.js',
   'web/dist/index.html', 'web/dist-local/shell.glb',
+  'house/measurements/outputs/test/dimensions.xlsx', 'blender/architecture/build-shell.py',
+  'blender/designs/01-quiet-luxury/main.blend', 'blender/designs/02-quiet-luxury-auto/check.json',
+  'web/public/models/renovation/study.glb', 'web/public/models/renovation/auto.glb',
+  'local/cache/models-test/blender/designs/01-delivery/main.blend', 'web/.env.private.local',
 ]
 const result = spawnSync('git', ['check-ignore', '--no-index', '--stdin', '-z'], {
   encoding: 'utf8', input: [...required, ...privatePaths].join('\0') + '\0',
@@ -39,6 +48,16 @@ const paths = split(execFileSync('git', ['ls-files', '-z', '--cached', '--others
 const files = new Set(paths.filter(path => lstatSync(path, { throwIfNoEntry: false })?.isFile()))
 for (const path of required) {
   if (!files.has(path) || ignored.has(path)) errors.push('必要文件缺失或被忽略：' + path)
+}
+// 只接受几何编号和毫米整数，禁止混入工作簿的原始记录、备注或其他字段。
+const dimensions = 'blender/architecture/dimensions.json'
+if (files.has(dimensions)) {
+  const entries = Object.entries(JSON.parse(readFileSync(dimensions, 'utf8')))
+  const key = /^(P-[XY]|R(0[1-9]|1[01])-[XY]|R12-[1-6]|T0[1-4]|H0[246-9]|B0[14-7]|D(0[1-9]|1[01])-[WHX]|W0[1-7]-[WHXS])$/
+  if (entries.length !== 106 || entries.some(([id, mm]) =>
+    !key.test(id) || !Number.isInteger(mm) || mm < 0 || mm >= 20000)) {
+    errors.push('户型参数应只含约定的 106 个编号及其毫米值')
+  }
 }
 const targets = new Set(['.', ...files])
 for (const path of files) {

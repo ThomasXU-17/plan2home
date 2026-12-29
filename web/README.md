@@ -12,7 +12,7 @@
 - **回到装修方案**　有独立装修方案后，第一次点“装修”进入最近修改过设计的分支。选过其他装修分支后，再从毛坯或样板切回来会返回上次的选择。刷新或关闭页面后清空选择。打开本地模型不会把它加入分支图。
 - **室内照明**　右下角可选白天关灯、白天开灯、傍晚、夜间全屋开灯。三组灯可独立开关和调光。“全部关灯”保持当前时段。切到毛坯或俯视会暂停室内照明，返回时恢复。夜间取 21 时，照度与材料反射未校准。
 
-- 在准备好本地模型和构建产物的 Windows 电脑上双击 [start.cmd](start.cmd)，或进入 `web/` 执行 `npm start`。入口为 [本地预览](http://127.0.0.1:4173/)。双击脚本能复用已运行的同版服务，没有本地模型时会选择公开版。
+- 首次查看全部装修分支请先[从源码构建](#从源码构建所有装修分支)。之后在 Windows 双击 [start.cmd](start.cmd)，或进入 `web/` 执行 `npm start`。入口为 [本地预览](http://127.0.0.1:4173/)。双击脚本能复用已运行的同版服务，没有本地包和手工导出物时会选择公开版。
 - **全屋鸟瞰**　左键旋转，右键平移，滚轮缩放。手机可拖动或双指缩放。点击右侧标签按钮隐藏房间名，按 R 复位。
 - **日照模拟**　在鸟瞰或室内点击右侧太阳按钮，选季节和时段。面板展示当天太阳高度曲线、所选时刻的高度角与方位角。初始为春季中午，换房保留设置。按 Esc 先关闭面板。平面俯视保留中性照明。
 - **平面俯视**　基于行走边界和地面画出简化分隔，便于判断入口与通道。门框、窗台、护栏等也可能形成边界，不可据此判断墙体结构。
@@ -37,6 +37,29 @@
 - 本地模型构建使用单独的城市代表点。在被忽略的 `web/.env.private.local` 配置 `PLAN2HOME_PUBLIC_SUN_CITY`、`PLAN2HOME_PUBLIC_SUN_LAT`、`PLAN2HOME_PUBLIC_SUN_LON` 后重建本机包。仅使用城市级数据，不填住宅地址或精确定位。公开构建及未配置的预览采用北纬 30°、东经 120° 示例点。
 - 鸟瞰隐藏顶板但保留其遮阳作用。太阳角度用于驱动实时阴影，天空色与光强为晴天近似。未计周边建筑、树木、天气、玻璃透射率和真实反射，门窗位置与上层阳台板也待交付核对。仅用于比较光影，不能据此判断实际日照时长或照度。
 
+## 从源码构建所有装修分支
+
+安装 Node.js 22 或 24（含 npm）和 Blender，使用支持 WebGL 2 的浏览器。已在 Windows、Blender 5.3.1 和 Node.js 24 上验证。首次运行会按锁文件安装缺失的网页依赖，使用 Blender 自带的 Python。以下命令均在仓库根目录运行。
+
+| 目的 | 命令 |
+| --- | --- |
+| 一键构建并启动本机预览 | `npm --prefix web run start:all`，Windows 也可以双击 [build-models.cmd](build-models.cmd) |
+| 只构建和验证，完成后退出 | `npm --prefix web run build:models` |
+| 构建网页并保留四份可编辑工程 | `npm --prefix web run build:models -- --keep-projects` |
+| 直接预览上一次的构建 | `npm --prefix web start` |
+
+[构建脚本](build-models.mjs)从 PATH、Windows 的 Blender Foundation 安装目录和 macOS 的标准应用目录查找 Blender，优先选择 5.3。使用自定义路径时，先将环境变量 `BLENDER_BIN` 设为可执行文件的完整路径。PowerShell 示例见下方。
+
+```powershell
+$env:BLENDER_BIN = 'C:/Program Files/Blender Foundation/Blender 5.3/blender.exe'
+npm --prefix web run start:all
+```
+
+1. 从[毫米参数](../blender/architecture/dimensions.json)和[墙体轮廓](../blender/architecture/build.py)生成毛坯。参数来自建模时采用的暂定尺寸，仅保留编号与数值。墙网、折点和门窗的定位仍需与脚本及网页轮廓一起复核。剖面用房间编号标注，无需额外安装字体。
+2. [交付样板](../blender/designs/01-delivery/build.py)相对关联毛坯。[静奢](../blender/designs/01-quiet-luxury/build.py)在样板副本中装修书房，[静奢auto](../blender/designs/02-quiet-luxury-auto/build.py)继承书房，打通客厅临窗区并布置全屋。每个阶段都在本次创建的 `local/cache/models-*` 目录运行。指定 `--keep-projects` 时按终端打印的路径打开其中的 `blender/`，保留相对目录结构。默认在结束时清理本次临时目录。
+3. 重开工程检查关联、家具间距和电视移动范围。导出 `shell.glb`、`study.glb`、`auto.glb`，用网页加载器实际创建四个节点，逐一比对 12 个空间的平面轮廓、18 个对照机位并测试移动电视。样板沿用网页生成的几何。验证后更新 `web/dist-local/`，对照导出物检查打包结果。手工工程和 `web/public/` 下的网页副本不参与这条流程。
+4. 预览时点“装修”旁的分支图，检查四个节点。先看[静奢书房](http://127.0.0.1:4173/?study)，再看[静奢auto 客厅](http://127.0.0.1:4173/?auto)并点“电视归位”。若提示端口已占用，直接运行 `npm --prefix web start -- --port 4180`。按 Ctrl+C 停止服务。
+
 ## 构建
 
 使用 Node.js 22 或 24、npm 和支持 WebGL 2 的浏览器。以下操作在 `web/` 执行。首次安装或锁文件变动时运行 `npm ci`。使用 HTTP 预览，直接双击 HTML 可能阻止模块加载。
@@ -51,13 +74,13 @@
 | 本机预览 | `npm start` | 仅读取 `dist-local/`，监听本机回环地址 |
 | 查看构建体积 | `npm run size` 或 `npm run size -- --local` | 原始体积与逐文件 gzip 估算 |
 
-只有公开源码时，先执行 `npm run check`，再执行 `npm run preview -- --project --port 4174`。按改动复核鸟瞰、平面、室内机位或键鼠操作，记录浏览器、操作和结果。`npm start` 需要单独构建本机包。
+只检查公开网页时，先执行 `npm run check`，再执行 `npm run preview -- --project --port 4174`。按改动复核鸟瞰、平面、室内机位或键鼠操作，记录浏览器、操作和结果。`npm start` 需要先完成源码构建或手工导出后的本机打包。
 
 源码或模型更新后重新执行对应构建并刷新网页。运行在终端时可按 Ctrl+C 停止。启动器首次构建需要先安装依赖。端口冲突时可运行 `npm start -- --port 4180`。
 
 ## 从 Blender 更新本机模型
 
-在项目根目录执行以下命令，按本机安装位置选择 Blender。导出只读取已保存的工程，不写回源文件。更新会覆盖本地同名网页副本。
+以下流程供已有手工修改工程的用户使用。首次克隆可直接[一键构建](#从源码构建所有装修分支)。在项目根目录执行以下命令，按本机安装位置选择 Blender。导出只读取已保存的工程，不写回源文件。更新会覆盖本地同名网页副本。
 
 ```powershell
 & 'C:/Program Files/Blender Foundation/Blender 5.3/blender.exe' -b blender/architecture/shell.blend --python-exit-code 1 --python scripts/export/export-web.py

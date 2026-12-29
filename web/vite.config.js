@@ -1,14 +1,19 @@
 import { defineConfig } from 'vite'
 import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 const copyright = readFileSync(new URL('./node_modules/three/LICENSE', import.meta.url), 'utf8')
 
 export default defineConfig(({ mode }) => {
   const local = mode === 'private'
   if (local && process.env.GITHUB_ACTIONS) throw new Error('GitHub Actions 仅构建公开版')
-  const study = new URL('./public/models/renovation/study.glb', import.meta.url)
+  // 从源码构建时只读取本轮生成的模型，避免与手工导出的副本混用。
+  const models = (local && process.env.PLAN2HOME_MODELS_DIR) ||
+    fileURLToPath(new URL('./public/models/', import.meta.url))
+  const study = join(models, 'renovation/study.glb')
   const hasStudy = local && existsSync(study)
-  const auto = new URL('./public/models/renovation/auto.glb', import.meta.url)
+  const auto = join(models, 'renovation/auto.glb')
   const hasAuto = hasStudy && existsSync(auto)
   return {
     base: './',
@@ -24,7 +29,7 @@ export default defineConfig(({ mode }) => {
           attrs: { rel: 'preload', href: './shell.glb', as: 'fetch', crossorigin: 'anonymous' } }]
       },
       buildStart() {
-        const source = readFileSync(new URL('./public/models/common/shell.glb', import.meta.url))
+        const source = readFileSync(join(models, 'common/shell.glb'))
         this.emitFile({ type: 'asset', fileName: 'shell.glb', source })
         if (hasStudy) this.emitFile({ type: 'asset', fileName: 'study.glb', source: readFileSync(study) })
         if (hasAuto) this.emitFile({ type: 'asset', fileName: 'auto.glb', source: readFileSync(auto) })

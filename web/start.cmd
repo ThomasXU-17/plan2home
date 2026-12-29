@@ -9,10 +9,11 @@ if errorlevel 1 (
 set "OUTPUT=dist"
 set "BUILD=build"
 set "ARGS="
-if exist "public\models\common\shell.glb" (
+if exist "dist-local\index.html" if exist "dist-local\shell.glb" set "ARGS=--local"
+if exist "public\models\common\shell.glb" set "ARGS=--local"
+if defined ARGS (
   set "OUTPUT=dist-local"
   set "BUILD=build:local"
-  set "ARGS=--local"
 )
 if not exist "%OUTPUT%\index.html" (
   if not exist "node_modules\.bin\vite.cmd" (

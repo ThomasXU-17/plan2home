@@ -6,7 +6,9 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
+    "build:models": "node build-models.mjs",
     "build:local": "vite build --mode private",
+    "start:all": "npm run build:models && npm start",
     "preview": "node serve.mjs",
     "start": "node serve.mjs --local --open",
     "test": "node --test tests/*.mjs",

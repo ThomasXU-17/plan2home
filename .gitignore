@@ -30,6 +30,21 @@
 !/assets/licenses/**/*.md
 !/blender/designs/**/design.md
 
+# 仅放行从源码重建四个节点所需的脚本和毫米值。工程、工作簿、渲染和导出物仍留在本机。
+!/blender/architecture/build.py
+!/blender/architecture/dimensions.json
+!/blender/designs/01-delivery/build.py
+!/blender/designs/01-quiet-luxury/build.py
+!/blender/designs/01-quiet-luxury/chair.py
+!/blender/designs/01-quiet-luxury/flora.py
+!/blender/designs/01-quiet-luxury/verify.py
+!/blender/designs/01-quiet-luxury/export.py
+!/blender/designs/02-quiet-luxury-auto/build.py
+!/blender/designs/02-quiet-luxury-auto/bedrooms.py
+!/blender/designs/02-quiet-luxury-auto/living.py
+!/blender/designs/02-quiet-luxury-auto/verify.py
+!/blender/designs/02-quiet-luxury-auto/export.py
+
 # 仅收录通用脚本、网页源码（含获准的户型及机位）、构建配置、测试和依赖清单。导出物仍忽略。
 !/scripts/**/*.py
 !/scripts/**/*.ps1
@@ -46,6 +61,8 @@
 !/web/size.mjs
 !/web/check-dist.mjs
 !/web/start.cmd
+!/web/build-models.cmd
+!/web/build-models.mjs
 !/web/tests/*.mjs
 !/web/vite.config.js
 !/.github/workflows/pages.yml
