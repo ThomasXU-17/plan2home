@@ -14,7 +14,7 @@ export function studyVersionTree(buffer,create,auto) {
   }]
   if(auto) entries.push({
     id:'quiet-luxury-auto', kind:'renovation', label:'装修 02 · 静奢auto', parentId:'quiet-luxury',
-    modifiedAt:'2026-12-28T02:13:13+08:00', bytes:buffer.byteLength+auto.buffer.byteLength,
+    modifiedAt:'2026-12-29T23:30:22+08:00', bytes:buffer.byteLength+auto.buffer.byteLength,
     create:()=>auto.create(buffer,auto.buffer),
   })
   return versionTree(entries)

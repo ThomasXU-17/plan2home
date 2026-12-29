@@ -2,7 +2,7 @@
 from math import *
 from pathlib import Path
 import bpy, json, random, sys
-from mathutils import Vector
+from mathutils import Euler, Vector
 here=Path(__file__).resolve().parent
 sys.path.insert(0,str(here))
 dst=here/'main.blend'
@@ -311,6 +311,107 @@ for i,(x,y,r,h) in enumerate([(4.326,12.19,.202,.799),(4.755,12.113,.154,.457),(
     disc(g,'土面',x,y,.85*r,r*1.37,r*1.465,nut,24)
     sprig(g,x,y,r*1.412,h,7)
     limits.append(('绿植'+str(i),x-r,x+r,y-r,y+r))
+
+def hanging_chair(balcony,x,y):
+    # 椅篮局部正面朝 -Y，绕吊环转向书房出口。顶板与五金仅作示意。
+    chair=folder('R12 · 藤编吊椅',balcony)
+    cane=mat('蜜色藤','b37a48',.51,0,'wood')
+    reed=mat('浅藤','d5ac78',.58,0,'grain')
+    sage=mat('鼠尾草绿','73836a',.83,0,'linen')
+    def strands(name,paths,r,m,closed=False):
+        curve=D.curves.new(name,'CURVE')
+        curve.dimensions='3D';curve.bevel_depth=r
+        curve.bevel_resolution=2 if r>.012 else 1
+        curve.use_fill_caps=not closed
+        for path in paths:
+            line=curve.splines.new('POLY')
+            line.points.add(len(path)-1)
+            for p,co in zip(line.points,path):p.co=(*co,1)
+            line.use_cyclic_u=closed
+        curve.materials.append(m)
+        chair.objects.link(D.objects.new(name,curve))
+
+    # t 从座框到收口，u 从左侧开口绕过椅背到右侧开口。
+    def shell(t,u,offset=0):
+        a=t*pi/2
+        s=sin(a);scale=cos(a)+.05*s**8
+        turn=u*(pi-1.7*s*(1.78-.78*s))
+        w=.361*(1+.56*s)*scale
+        d=.322*(1+.46*s)*scale
+        return ((w+offset)*sin(turn),(d+offset)*cos(turn),.34+1.28*s*s)
+    for u,r,m in [(1,.019,cane),(.953,.008,reed)]:
+        strands('双藤包边',[[shell(i/48,side*u) for i in range(49)] for side in (-1,1)],r,m)
+    wraps=[]
+    for side in (-1,1):
+        for t in (.14,.35,.63,.86):
+            p=Vector(shell(t,side))
+            tangent=Vector(shell(t+.001,side))-Vector(shell(t-.001,side))
+            frame=tangent.to_track_quat('Z','Y')
+            for j in range(-2,3):
+                wraps.append([p+frame@Vector((.019*cos(a),.019*sin(a),j*.006))
+                              for a in [i*tau/14 for i in range(14)]])
+    strands('藤框绑扎',wraps,.003,reed,True)
+    strands('靠背弯骨',[[shell(i/36,j/5,-.012) for i in range(37)] for j in range(-4,5)],.009,cane)
+    # 两组斜藤在交点交替起伏，边缘收在粗藤框内。
+    for sign,m in [(-1,cane),(1,reed)]:
+        paths=[]
+        for start in range(-40,41,2):
+            path=[shell(j/24,(start+sign*j)/16,sign*(-1)**j*.0045)
+                  for j in range(25) if abs(start+sign*j)<=16]
+            if len(path)>1:paths.append(path)
+        strands('菱格编藤',paths,.0048,m)
+    rings=[(.242,.251),(.273,.261),(.304,.274),(.33,.292),(.349,.314),(.361,.34)]
+    strands('座底藤圈',[[(r*cos(i*tau/48),r*.892*sin(i*tau/48),z) for i in range(48)]
+                        for r,z in rings],.013,cane,True)
+    profile=[(-r,z) for r,z in reversed(rings)]+rings
+    strands('座底托条',[[(r*cos(a),r*.892*sin(a),z) for r,z in profile]
+                        for a in [i*pi/12 for i in range(12)]],.0095,nut)
+
+    def cushion(name,pos,radii,tilt,twist,m,edge,bend=0):
+        # 靠垫两翼向前包覆，顶部内收，滚边沿同一轮廓走线。
+        rotation=Euler((radians(tilt),0,radians(twist))).to_matrix()
+        def power(v,e):return copysign(abs(v)**e,v)
+        def point(a,b):
+            e=.8 if tilt else 1
+            u=power(cos(a)*cos(b),e)
+            v=power(sin(a)*cos(b),e)
+            w=power(sin(b),.62)
+            if tilt:
+                v*=1-.21*exp(-7*(u*u+w*w))
+                w*=.93+.07*u*u
+            p=Vector(pos)+rotation@Vector((u*radii[0],v*radii[1],w*radii[2]))
+            p.y-=bend*(u*u+.22*max(w,0)**2)
+            return p
+        n=40
+        verts=[point(i*tau/n,(j/16-.5)*pi) for j in range(1,16) for i in range(n)]
+        faces=[(j*n+i,j*n+(i+1)%n,(j+1)*n+(i+1)%n,(j+1)*n+i) for j in range(14) for i in range(n)]
+        faces.extend([tuple(reversed(range(n))),tuple(range(14*n,15*n))])
+        mesh(chair,name,verts,faces,m,smooth=True)
+        if tilt:
+            seam=[point(a,side*(i/32-.5)*pi) for a,side in [(0,1),(pi,-1)] for i in range(32)]
+        else:
+            seam=[point(i*tau/64,0) for i in range(64)]
+        strands(name+'滚边',[seam],.0035,edge,True)
+    cushion('燕麦坐垫',(0,0,.364),(.345,.302,.105),0,0,ecru,flax)
+    cushion('弧背软垫',(0,.174,.74),(.31,.098,.324),-10,0,ecru,flax,.14)
+    cushion('雾绿腰枕',(.036,-.056,.577),(.217,.086,.142),-15,6,sage,mint)
+
+    # 束口、绳套与顶板下的吊环从下往上相接。
+    lathe(chair,'吊篮束口',0,0,[(.041,1.595),(.043,1.61),(.027,1.648),(.024,1.66)],brass,28)
+    for h in (1.68,2.719):
+        strands('黄铜吊环',[[(.031*cos(i*tau/28),0,h+.041*sin(i*tau/28)) for i in range(28)]],.008,brass,True)
+    for h,side in [(1.736,1),(2.663,-1)]:
+        strands('吊绳绳眼',[[(0,.025*cos(i*tau/24),h+.032*sin(i*tau/24)) for i in range(24)]],.009,reed,True)
+        disc(chair,'束绳皮套',0,0,.021,min(h+side*.022,h+side*.09),max(h+side*.022,h+side*.09),nut,20)
+        for k in (.027,.083):disc(chair,'细铜箍',0,0,.022,h+side*k-.003,h+side*k+.003,brass,20)
+    strands('三股吊绳',[[(.007*cos(a+i*pi/5),.007*sin(a+i*pi/5),1.81+i*.0078) for i in range(101)]
+                         for a in (0,tau/3,2*tau/3)],.0085,reed)
+    pivot=parent(chair,'R12 · 藤编吊椅',(0,0,2.719),list(chair.objects),radians(122))
+    pivot.location=(x,y,2.719)
+    lathe(balcony,'吊椅顶盖',x,y,[(.021,2.748),(.026,2.765),(.072,2.784),(.072,2.8)],brass,32)
+    limits.append(('藤编吊椅',x-.40,x+.40,y-.425,y+.425))
+
+hanging_chair(g,5.975,12.12)
 for x in (9.472,10.497):
     for y in (11.813,12.184):box(g,'凳脚',x-.039,x+.039,y-.028,y+.028,-.009,.381,nut,.005)
     box(g,'凳横撑',x-.046,x+.046,11.77,12.224,.327,.385,nut,.006)
@@ -357,7 +458,7 @@ def camera(i,title,v,t,l):
 cam=camera(1,'客厅 · 日常观影',(5.628,5.597,1.356),(6.422,2.183,1.012),15.16)
 camera(2,'餐厅 · 灯下用餐',(5.368,4.311,1.39),(6.099,6.823,1.046),17)
 camera(4,'主卧 · 飘窗与床侧',(9.291,3.49,1.339),(11.397,1.894,.911),17.22)
-camera(6,'上侧阳台看折角',(11.59,12.973,1.32),(8.74,11.589,.536),15.7)
+camera(6,'上侧阳台 · 吊椅',(8.71,12.986,1.26),(5.952,12.594,.97),16)
 camera(7,'厨房 · 备餐',(4.952,8.32,1.452),(4.968,10.92,1.169),15)
 camera(8,'上侧次卧 · 留白',(10.087,8.585,1.364),(10.77,10.588,1.093),15.8)
 camera(9,'下侧次卧 · 低床与游戏',(3.255,3.745,1.427),(1.291,2.559,.762),16.66)

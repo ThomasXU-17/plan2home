@@ -1,5 +1,5 @@
 """重开工程后对照结构与家具网格，只在内存读取。"""
-import bpy,itertools
+import bpy,itertools,json
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 D=bpy.data
@@ -78,6 +78,26 @@ for a,b in itertools.product(item('燕麦'),item('窗边落地灯')+item('阅读
 for a,b in itertools.product(item('窗边落地灯'),item('阅读墙')):
     assert not (strict(auto[a],auto[b]) and bvh(a).overlap(bvh(b)))
 print('玻璃门构件已清除，窗边家具分离')
+
+# 斜放的椅篮以实际顶点复核占地，旋转后的包围盒会高估宽度。
+chair=item('R12 · 藤编吊椅')
+assert chair
+for o in chair:trace(o,'chair')
+points,_=groups.pop('chair')
+(x,X,y,Y),=[rect for name,*rect in json.loads(s['新增占地']) if name=='藤编吊椅']
+assert all(x<=p.x<=X and y<=p.y<=Y for p in points)
+door=min(b[0][0] for o,b in fixed.items() if o.get('洞口编号')=='D11')
+rail=min(b[1][0] for o,b in fixed.items() if o.name.startswith('R12  扶手') and b[0][0]<x<X<b[0][1])
+assert X<door and rail-Y>2*.18
+basket=[(x,X),(y,Y),(min(p.z for p in points),max(p.z for p in points))]
+for o in D.collections['R12 · 清晨'].objects:
+    if o in auto and o.name!='吊椅顶盖':assert not strict(auto[o],basket),o.name
+pads=[o for o in chair if o.name.startswith(('弧背软垫','燕麦坐垫','雾绿腰枕'))]
+wicker=[o for o in chair if o.name.startswith(('双藤包边','靠背弯骨','菱格编藤'))]
+assert pads and wicker
+for a,b in itertools.product(pads,wicker):
+    assert not bvh(a).overlap(bvh(b)),(a.name,b.name)
+print('吊椅至扶手内沿',round(rail-max(p.y for p in points),3),'米，已避开推拉门及绿植')
 
 def distance_between(a,b):
     vs,fs=[],[]
