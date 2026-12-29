@@ -112,18 +112,23 @@ function buildWindow(part, width, sill, head, panes, bottomSide, bay) {
   }
 }
 
-function buildDoor(part, width, head, type) {
+function buildDoor(part, width, head, type, openEntry) {
   for (const x of [0, width - 48]) part('frame', x, x + 48, -48, 48, 0, head, true)
   part('frame', 48, width - 48, -48, 48, head - 48, head)
   part('frame', 48, width - 48, -45, 45, 0, 12)
   if (type === 'entry') {
-    for (const [left, right] of [[50, 368], [372, width - 50]]) {
-      part('door', left, right, -33, 33, 14, head - 50)
-      for (const x of [left + 26, right - 28]) part('seal', x, x + 2, -35, -33, 18, head - 54)
+    // 入户主扇朝公区外开 90°。主扇及锁具绕右侧外角转动，副扇留在原位。
+    const pivot = width - 50
+    const main = openEntry
+      ? (m,x,X,d,D,h,H) => part(m,pivot+d-33,pivot+D-33,33+pivot-X,33+pivot-x,h,H)
+      : part
+    for (const [left, right, leaf] of [[50, 368, part], [372, pivot, main]]) {
+      leaf('door', left, right, -33, 33, 14, head - 50)
+      for (const x of [left + 26, right - 28]) leaf('seal', x, x + 2, -35, -33, 18, head - 54)
     }
     for (const side of [-1, 1]) {
       const lock = (material, x, end, near, far, low, high) =>
-        part(material, x, end, side > 0 ? near : -far, side > 0 ? far : -near, low, high)
+        main(material, x, end, side > 0 ? near : -far, side > 0 ? far : -near, low, high)
       lock('frame', 402, 462, 33, 52, 864, 1160)
       lock('steel', 423, 441, 52, 100, 995, 1015)
       lock('steel', 423, 550, 96, 114, 995, 1015)
@@ -143,11 +148,13 @@ function buildDoor(part, width, head, type) {
   }
 }
 
-export function buildWalls({ box }) {
+export function buildWalls({ box }, layout = {}) {
   // 每个洞口只定义一次。未指定门型时只留净洞，窗洞高度从窗台起算。
   const door = (at, width, type, head = 2100) => ({ at, width, type, head, sill: 0 })
   const window = (at, width, sill, panes, side) =>
     ({ at, width, sill, head: 2400, panes, bottomSide: side === 'lower' || side === 'bay', bay: side === 'bay' })
+  const fullWindow = (at, width) => window(at, width, 100, 4, 'lower')
+  const balconyDoor = at => door(at, 2300, 'sliding', 2300)
   function wall(alongX, start, end, a, b, cuts) {
     const mid = (a + b) / 2
     function segment(material, from, to, d1, d2, low, high, barrier) {
@@ -165,7 +172,7 @@ export function buildWalls({ box }) {
       const part = (name, x1, x2, d1, d2, low, high, barrier) =>
         segment(name, at + x1, at + x2, mid + d1, mid + d2, low, high, barrier)
       if (panes) buildWindow(part, width, sill, head, panes, bottomSide, bay)
-      if (type) buildDoor(part, width, head, type)
+      if (type) buildDoor(part, width, head, type, layout.openEntry)
       cursor = stop
     }
     if (cursor < end) segment('wall', cursor, end, a, b, -bedding, height)
@@ -173,23 +180,30 @@ export function buildWalls({ box }) {
   const horizontal = (x1, x2, y1, y2, ...cuts) => wall(true, x1, x2, y1, y2, cuts)
   const vertical = (y1, y2, x1, x2, ...cuts) => wall(false, y1, y2, x1, x2, cuts)
 
-  // 厨房、书房、上侧次卧及客卫。上阳台出口暂按书房推拉门处理。
+  // 厨房、书房、上侧次卧及客卫。两个上阳台出口共用同一种双轨移门。
   horizontal(3500, 12000, 11450, 11650,
-    window(4250, 1550, 1000, 2), door(6400, 2300, 'sliding', 2300), window(9000, 2300, 900, 3))
+    window(4250, 1550, 1000, 2), balconyDoor(6400),
+    layout.bedroomSlider ? balconyDoor(9000) : window(9000, 2300, 900, 3))
   vertical(8500, 11450, 3500, 3700)
   horizontal(3700, 3850, 8500, 8600)
   vertical(8500, 11450, 6200, 6400)
   vertical(8100, 11450, 8800, 9000)
-  horizontal(3500, 8800, 8400, 8500, door(4450, 1000), door(7700, 900))
-  vertical(6400, 11450, 11800, 12000, window(6700, 850, 1400, 1))
+  if (layout.openStudy) {
+    horizontal(3500, 6400, 8400, 8500, door(4450, 1000))
+    box('floor', 6400, 8800, 8400, 8500, -bedding, 0)
+  } else horizontal(3500, 8800, 8400, 8500, door(4450, 1000), door(7700, 900))
+  vertical(6400, 11450, 11800, 12000, window(6700, 850, layout.bathSill ?? 1400, 1))
   horizontal(9000, 11800, 8100, 8200, door(9000, 900))
   vertical(6400, 8100, 9950, 10050, door(7150, 800))
   vertical(6400, 7000, 8800, 8900)
-  horizontal(8800, 12800, 6200, 6400)
+  const court = layout.courtWindow
+  if (court && (court.at < 12000 || court.at + court.width > 12600))
+    throw new Error('北侧窗洞越过外墙转角')
+  horizontal(8800, 12800, 6200, 6400, ...(court ? [window(court.at, court.width, layout.bathSill, 1)] : []))
 
   // 主卧、主卫与飘窗。
   vertical(100, 6200, 8800, 9000, door(4600, 900))
-  vertical(800, 6200, 12600, 12800, window(5350, 850, 1400, 1))
+  vertical(800, 6200, 12600, 12800, ...(court ? [] : [window(5350, 850, 1400, 1)]))
   horizontal(10200, 12600, 4200, 4300)
   vertical(4300, 6200, 10200, 10300, door(4450, 800))
   vertical(100, 800, 12750, 12950)
@@ -214,8 +228,8 @@ export function buildWalls({ box }) {
   vertical(100, 1200, 3750, 3850, door(200, 900, 'frame', 2200))
   vertical(100, 5200, -100, 100)
   horizontal(100, 3300, 1400, 1500, door(850, 2400, 'sliding', 2200))
-  horizontal(-100, 3850, -100, 100, window(500, 2700, 1200, 3, 'lower'))
-  horizontal(3850, 8800, -100, 100, window(4450, 4350, 100, 4, 'lower'))
+  horizontal(-100, 3850, -100, 100, layout.fullBalcony ? fullWindow(500, 2700) : window(500, 2700, 1200, 3, 'lower'))
+  horizontal(3850, 8800, -100, 100, fullWindow(4450, 4350))
 }
 
 function buildRailing({ box }) {
@@ -245,13 +259,13 @@ function buildRailing({ box }) {
   box('slab', 1450, 3450, 12100, 12600, base, base + 120, { barrier: true })
 }
 
-// 两个版本从同一主体开始构建，饰面和灯具加入对应的材质批次。
-export function buildHome(decorate) {
+// 各版本从同一主体开始构建，饰面和灯具加入对应的材质批次。
+export function buildHome(decorate, layout) {
   const group = new Group()
   group.userData.tour = makeTour()
   const b = builder(group, !!decorate)
   buildFloors(b, group.userData.tour.floors)
-  buildWalls(b)
+  buildWalls(b, layout)
   buildRailing(b)
   decorate?.(b, group.userData.tour)
   return b.finish()

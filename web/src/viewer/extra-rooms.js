@@ -19,6 +19,8 @@ vec3 extraBedroom(vec3 p, vec3 n, vec4 edges, vec2 windowXZ, vec2 span,
   // 房门下方不画连续的墙脚阴影。
   float doorway = lower ? p2hArea(p.xy, vec4(0.95,1.43,3.19,1.60),0.15)
                         : p2hArea(p.xy, vec4(7.64,11.28,8.70,11.55),0.16);
+  if (openStudy && !lower && edges.x < 8.90) doorway = max(doorway,1.0-smoothstep(8.5,8.9,p.y));
+  if (bedroomSlider && edges.x > 8.90) doorway = p2hArea(p.xy, vec4(10.24,11.28,11.30,11.55),0.16);
   float corner = p2hCorner(n, dx, mix(dy,1.0,doorway), min(p.z,2.545-p.z));
   float above = smoothstep(1.90, 2.57, p.z);
   float tint = lower ? 0.79 : 0.94;
@@ -28,7 +30,7 @@ vec3 extraBedroom(vec3 p, vec3 n, vec4 edges, vec2 windowXZ, vec2 span,
   if (!lower) {
     float jamb = p2hContact(distanceY,1.52) * abs(n.x);
     result *= 1.0 - 0.20 * jamb;
-    float trim = p2hArea(p.xy,vec4(8.49,8.49,8.55,9.39),0.035);
+    float trim = openStudy ? 0.0 : p2hArea(p.xy,vec4(8.49,8.49,8.55,9.39),0.035);
     result += vec3(0.19,0.31,0.47)*wall*trim;
   }
   if (p.z > 2.45 && n.z < -0.7) {
@@ -91,19 +93,24 @@ vec3 extraFoyer(vec3 p, vec3 n, vec3 power) {
   return result * (1.0 - 0.72 * ao);
 }
 
-// 主卫与客卫的窗在东侧。镜柜下方、悬空台盆下缘和洁具底部使用不同衰减尺度。
+// 北向天井只引入较弱的漫射天光，取消主卫原东窗的补光。
 vec3 extraBath(vec3 p, vec3 n, float sun, float lamp, bool master, bool vanity, vec4 bounds) {
   float dx = min(p.x-bounds.x,bounds.z-p.x);
   float dy = min(p.y-bounds.y,bounds.w-p.y);
   float ao = p2hCorner(n,dx,dy,min(p.z+0.006,2.51-p.z));
-  float sky = p2hSky(p.yxz,n.yxz,vec3(master ? 5.775 : 7.125,bounds.z,1.90),vec2(0.425,0.50),1.62,1.0);
+  bool court = courtWindow.z > 0.0;
+  vec2 height = court ? courtWindow.yw : vec2(1.90,0.50);
+  float sky = master && court
+    ? 0.28*p2hSky(p,n,vec3(courtWindow.x,bounds.w,height.x),courtWindow.zw,1.05,1.0)
+    : p2hSky(p.yxz,n.yxz,vec3(master ? 5.775 : 7.125,bounds.z,height.x),vec2(0.425,height.y),1.62,1.0);
   sky *= sun * (vanity ? 0.13 : 1.0);
   float tile = smoothstep(0.75,1.08,p.z) * (1.0-abs(n.z));
   vec3 light = vec3(1.0,1.0,1.034) + tile * vec3(0.01,0.03,0.08);
   light += (master ? vec3(0.36,0.51,0.77) : vec3(0.23,0.36,0.57)) * sky;
   light *= 1.0 - 0.36 * smoothstep(2.21,2.54,p.z);
   if (!vanity) {
-    float windowWall = smoothstep(bounds.z-0.22,bounds.z,p.x) * max(-n.x,0.0);
+    float windowWall = master && court ? smoothstep(bounds.w-0.22,bounds.w,p.y) * max(-n.y,0.0)
+                                       : smoothstep(bounds.z-0.22,bounds.z,p.x) * max(-n.x,0.0);
     light *= 1.0 - (master ? 0.15 : 0.12)*windowWall;
     light *= 1.0 - 0.19*max(n.z,0.0)*(1.0-smoothstep(0.10,0.36,p.z));
     if (master) light += vec3(0.07,0.10,0.13)*max(-n.y,0.0);
@@ -143,8 +150,9 @@ vec3 extraBounce(vec3 p, vec3 n, float rough, float metal, float sun, vec3 power
     bool study = p.x < 8.90;
     vec4 room = study ? vec4(6.40,8.50,8.80,11.45) : vec4(9.0,8.20,11.80,11.45);
     weight = p2hArea(p.xy,room,0.05);
-    if (weight > 0.0) light = extraBedroom(p,n,room,study ? vec2(7.55,1.15) : vec2(10.15,1.65),
-                                          study ? vec2(1.15,1.15) : vec2(1.15,0.75),sun,power.y,false);
+    vec2 height = study || bedroomSlider ? vec2(1.15,1.15) : vec2(1.65,0.75);
+    if (weight > 0.0) light = extraBedroom(p,n,room,vec2(study ? 7.55 : 10.15,height.x),
+                                          vec2(1.15,height.y),sun,power.y,false);
   } else if (p.x < 3.71 && p.y > 1.45 && p.y < 5.26 && (p.y < 4.56 || p.x < 2.04)) {
     vec4 room = vec4(0.10,1.5,3.30,4.50);
     weight = max(p2hArea(p.xy,room,0.05),p2hArea(p.xy,vec4(0.1,4.50,1.95,5.2),0.05));
@@ -152,7 +160,8 @@ vec3 extraBounce(vec3 p, vec3 n, float rough, float metal, float sun, vec3 power
     light = extraBedroom(p,n,room,vec2(2.05,1.10),vec2(1.2,1.1),sun,power.y,true);
   } else if (p.y < 1.45 && p.x < 3.80) {
     weight = max(p2hArea(p.xy,vec4(0.1,0.1,3.30,1.40),0.05),p2hArea(p.xy,vec4(3.30,0.1,3.75,1.2),0.05));
-    float sky = p2hSky(p,n,vec3(1.85,0.1,1.80),vec2(1.35,0.60),1.2,-1.0);
+    vec2 height = fullBalcony ? vec2(1.25,1.15) : vec2(1.80,0.60);
+    float sky = p2hSky(p,n,vec3(1.85,0.1,height.x),vec2(1.35,height.y),1.2,-1.0);
     float perimeter = min(min(p.x-0.1,3.75-p.x),min(p.y-0.1,1.40-p.y));
     light = vec3(0.55,0.58,0.56) + vec3(0.34,0.34,0.38) * sun * sky;
     float soffit = smoothstep(1.88,2.72,p.z);

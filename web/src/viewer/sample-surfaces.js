@@ -158,8 +158,13 @@ function boards(box, id, outline) {
   }
 }
 
-export function buildSurfaces({ box, prism, disc, ring }, tour, lounge) {
+export function buildSurfaces({ box, prism, disc, ring }, tour, lounge, layout) {
   ceilings({ box, prism, disc, ring }, lounge)
+  if (layout.openStudy) {
+    // 原隔墙厚度范围接平客厅面层和两侧吊顶，保留书房木地板与独立灯槽。
+    box('floor', 6.4, 8.8, 8.4, 8.5, .0001, .004)
+    box('ceiling', 6.4, 8.8, 8.398, 8.505, 2.545, 2.650)
+  }
   // 复用毛坯墙段与门洞。这里只读取毫米尺寸，不生成第二套墙或行走边界。
   const walls = []
   buildWalls({
@@ -172,7 +177,7 @@ export function buildSurfaces({ box, prism, disc, ring }, tour, lounge) {
         if (low === 2100) doorFrame(box, wall)
       }
     },
-  })
+  }, layout)
   for (const { id, polygon } of tour.floors) {
     if (id === 'R12') continue
     const outline = polygon.map(([x,z]) => [x,-z])
@@ -185,7 +190,7 @@ export function buildSurfaces({ box, prism, disc, ring }, tour, lounge) {
   for (let j = 0; j < 5; j++) {
     const x = 4.54 + j * .985
     const y = 1.26 + j * 1.57
-    box('wet', x, x+.0014, .105, 8.39, .004, .00435)
+    box('wet', x, x+.0014, .105, layout.openStudy && x > 6.4 ? 8.5 : 8.39, .004, .00435)
     box('wet', 3.85, 8.8, y, y+.0015, .004, .00437)
   }
 }

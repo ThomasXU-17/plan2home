@@ -6,7 +6,12 @@ export function surfaceField(model,coarse) {
   const size=coarse ? 224 : 320
   const depth=coarse ? 52 : 72
   const solids=model.children.filter(o=>o.userData.finish && o.name!=='glass')
-  return distanceField(solids,size,depth,size/14.4,[-.55,-.5,-.16])
+  // 门外空间可延伸到原点西侧。沿用体素预算，采样范围与着色器同步。
+  const left=Math.min(-.55,...model.userData.tour.walls.map(([x])=>x-.45))
+  const span=13.85-left
+  const field=distanceField(solids,size,depth,size/span,[left,-.5,-.16])
+  field.userData.range=[left,span]
+  return field
 }
 
 // 房间增量和整屋使用同一套采样，原点按 Blender 米制坐标给出。
@@ -53,10 +58,11 @@ export function distanceField(solids,size,depth,scale,[x,y,z]) {
 
 export const fieldShader=`
 uniform highp sampler3D roomField;
+uniform vec2 fieldRange;
 float ambientField(vec3 p,vec3 n) {
   vec3 dims=vec3(textureSize(roomField,0));
-  float cell=14.4/dims.x;
-  vec3 origin=(p+vec3(0.55,0.50,0.16))/cell;
+  float cell=fieldRange.y/dims.x;
+  vec3 origin=(p+vec3(-fieldRange.x,0.50,0.16))/cell;
   // 沿法线由近及远估计半球开放度。偏移半个体素防止平整面压暗自身。
   float ao=0.0;
   for(int i=0;i<4;i++) {

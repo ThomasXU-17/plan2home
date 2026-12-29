@@ -7,18 +7,22 @@ from mathutils import Vector
 from pathlib import Path
 HERE=Path(__file__).resolve().parent
 ROOT=HERE.parents[2]
-SHELL=ROOT/'blender/architecture/shell.blend'
-OUT=HERE/'main.blend'
+revised='--sample-02' in sys.argv
+design=HERE.parent/'02-delivery' if revised else HERE
+SHELL=design/'shell.blend' if revised else ROOT/'blender/architecture/shell.blend'
+OUT=design/'main.blend'
 if OUT.exists() and '--rebuild' not in sys.argv: raise FileExistsError(OUT)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 D=bpy.data
-S=bpy.context.scene;S.name='01  交付样板房 · 揭顶'
-I=D.scenes.new('02  交付样板房 · 室内')
+title='样板 02' if revised else '交付样板房'
+S=bpy.context.scene;S.name='01  '+title+' · 揭顶'
+I=D.scenes.new('02  '+title+' · 室内')
 with bpy.data.libraries.load(str(SHELL),link=True) as (a,b):
     b.collections=[s for s in a.collections if s.startswith(('01_ARCHITECTURE','08 ','03_LIGHTING','04_CAMERAS','99_HELPERS'))]
 def linked(prefix,libs=b.collections):
     return next(c for c in libs if c.name.startswith(prefix))
 arch=linked('01_ARCHITECTURE');roof=linked('08 ')
+layout=json.loads(arch['参数']) if revised else {}
 for sc in (S,I):
     for c in (arch,linked('03_LIGHTING')):sc.collection.children.link(c)
     sc.unit_settings.system='METRIC';sc.unit_settings.scale_length=1
@@ -32,10 +36,11 @@ for sc in (S,I):
     bg.inputs[0].default_value=(.87,.925,1,1);bg.inputs[1].default_value=1.55 if sc==I else .84
     sc.render.resolution_x,sc.render.resolution_y=(1760,1100) if sc==I else (1860,1700)
     sc.render.resolution_percentage=100;sc.render.image_settings.file_format='PNG'
-    sc.render.filepath='//../../../renders/previews/01-delivery/'+sc.name[:2]+'-'
+    sc.render.filepath='//../../../renders/previews/'+design.name+'/'+sc.name[:2]+'-'
     sc.view_settings.view_transform='AgX';sc.view_settings.look='AgX - Medium High Contrast'
     sc.view_settings.exposure= -.18 if sc==I else .25
     sc['依据']='REF-WH-001 · 画面适配，所有新增尺寸和材料为推估，非实测。'
+    if revised:sc['依据']+=' 样板 02 按屋主标注修正，主卫北窗朝背阴天井。'
     sc['坐标']='公制 Z 向上，厅面基准 0，新增面层作显示薄层，X 向右，Y 向图上。'
 S.collection.children.link(linked('99_HELPERS'));I.collection.children.link(roof)
 def coll(n,*parents):
@@ -167,6 +172,7 @@ cove('临窗区',3.852,8.798,.103,1.947,58,.16)
 cove('下侧次卧',.104,3.295,1.504,4.496,82)
 cove('主卧',9.005,12.595,.713,4.196,106)
 cove('书房',6.403,8.797,8.505,11.443,72)
+if layout.get('openStudy'):box('书房吊顶收口',6.4,8.8,8.398,8.505,2.545,2.65,paint,over,0)
 cove('上侧次卧',9.004,11.796,8.504-.3,11.443,78)
 vent(4.45,7.97,8.153);vent(9.42,11.50,4.03)
 for a in [('入户',2.152,3.748,4.705,6.198,2.55,32),('厨房',3.704,6.196,8.605,11.448,2.526,88),('主卫',10.303,12.596,4.304,6.196,2.515,65),('客卫',10.055,11.797,6.405,8.098,2.51,44),('洗漱区',8.905,9.946,6.405,8.098,2.51,29),('过道',9.006,10.196,4.205,6.192,2.535,25)]:
@@ -174,6 +180,11 @@ for a in [('入户',2.152,3.748,4.705,6.198,2.55,32),('厨房',3.704,6.196,8.605
 for y in (2.35,2.93):
     light('客厅双洗墙',(8.54,y,2.533),32,0,(8.86,y,1.52),spot=True)
     disc('射灯',8.54,y,.027,2.538,2.545,shadow,over)
+if layout.get('lobby'):
+    for x,y,h in layout['lobby']['lights']:
+        disc('门厅嵌灯',x,y,.067,h+.004,2.8,shadow,over)
+        disc('门厅灯芯',x,y,.054,h,h+.004,glow,over)
+        light('门厅照明',(x,y,h-.04),54,.65)
 
 def bounds(o):
     p=[o.matrix_world@Vector(q) for q in o.bound_box]
@@ -207,7 +218,7 @@ def decorate(i,p,h,g):
 for o in arch.all_objects:
     if o.get('空间编号'):
         i=int(o['空间编号'][1:])
-        if i==12:continue
+        if i in (12,13):continue
         f=max(o.data.polygons,key=lambda f:f.normal.z)
         pts=[o.matrix_world@o.data.vertices[k].co for k in f.vertices]
         p=[(round(v.x,4),round(v.y,4)) for v in pts];h=round(pts[0].z,4)
@@ -229,7 +240,10 @@ for o in arch.all_objects:
     elif '门口地面' in o.name:
         x,X,y,Y,_,_=bounds(o);box(o.name[:3]+' 收口石',x,X,y,Y,.0001,.005,tile,interior)
 g=rooms['R02']
-for j in range(5):box('石纹拼缝',4.54+j*.985,4.5414+j*.985,.105,8.39,.004,.00435,jasper,g,0)
+if layout.get('openStudy'):box('书房入口面层',6.4,8.8,8.4,8.5,.0001,.004,tile,g,0)
+for j in range(5):
+    end=8.5 if layout.get('openStudy') and 4.54+j*.985>6.4 else 8.39
+    box('石纹拼缝',4.54+j*.985,4.5414+j*.985,.105,end,.004,.00435,jasper,g,0)
 for j in range(5):box('石纹拼缝',3.85,8.8,1.26+j*1.57,1.2615+j*1.57,.004,.00437,jasper,g,0)
 # 正面方向统一用本地横向 u、进深 v（由墙至人）描述
 def face(g,side,back):
@@ -270,23 +284,25 @@ F('小柜扣手',3.346,3.48,.355,.359,.785,.811,shadow)
 ribs('玄关木格栅',2.155,2.17,5.08,6.18,.14,2.545,lightoak,g,False)
 g=group(2,'K06–09 · 客厅分缝墙面')
 F=face(g,W,8.80)
-for u,v in [(.123,1.92),(1.96,3.15),(3.15,3.97),(3.97,4.58),(5.516,6.195)]:
+panels=[(.123,3.15)] if layout.get('openLounge') else [(.123,1.92),(1.96,3.15)]
+for u,v in panels+[(3.15,3.97),(3.97,4.58),(5.516,6.195)]:
     if u>=3.97:F('木饰面',u+.002,v-.002,.004,.025,.136,2.54,panel)
     else:
         for z,t in [(.136,.78),(.78,1.43),(1.43,2.08),(2.08,2.54)]:F('浅色硬包分格',u+.001,v-.001,.004,.022,z+.001,t-.001,fabric,.002)
 switch(F,4.24,1.15,.09,.025)
 box('横纹石侧墙',3.405,3.437,1.31,3.18,.138,2.58,stone,g)
-g=group(2,'K08 · 可选浅框玻璃隔断 [位置暂估]')
-# 五扇居中叠开一格，保持窗前可达；玻璃横带
-for j in range(5):
-    x=3.46+j*1.059 if j!=2 else 3.46+3*1.059
-    y=1.908 if j!=2 else 1.968
-    for a in (x,x+1.025):box('浅框竖梃',a,a+.033,y-.022,y+.022,.01,2.544,lightoak,g)
-    for z in (.007,2.511):box('水平框',x+.033,x+1.025,y-.02,y+.02,z,z+.033,lightoak,g)
-    box('通透玻璃',x+.033,x+1.025,y-.005,y+.005,.04,2.511,glass,g,0,True)
-    box('浅色提示横带',x+.033,x+1.025,y+.005,y+.006,1.02,1.098,white,g,0)
-box('上轨',3.452,8.775,1.876,1.995,2.54,2.564,lightoak,g)
-box('下轨',3.452,8.775,1.876,1.995,.005,.009,bronze,g)
+if not layout.get('openLounge'):
+    g=group(2,'K08 · 可选浅框玻璃隔断 [位置暂估]')
+    # 五扇居中叠开一格，保持窗前可达；玻璃横带
+    for j in range(5):
+        x=3.46+j*1.059 if j!=2 else 3.46+3*1.059
+        y=1.908 if j!=2 else 1.968
+        for a in (x,x+1.025):box('浅框竖梃',a,a+.033,y-.022,y+.022,.01,2.544,lightoak,g)
+        for z in (.007,2.511):box('水平框',x+.033,x+1.025,y-.02,y+.02,z,z+.033,lightoak,g)
+        box('通透玻璃',x+.033,x+1.025,y-.005,y+.005,.04,2.511,glass,g,0,True)
+        box('浅色提示横带',x+.033,x+1.025,y+.005,y+.006,1.02,1.098,white,g,0)
+    box('上轨',3.452,8.775,1.876,1.995,2.54,2.564,lightoak,g)
+    box('下轨',3.452,8.775,1.876,1.995,.005,.009,bronze,g)
 def rail(i,x,X,y,z,t):
     g=group(i,'窗内黑色护栏 · 暂估')
     for h in [z,t-.026]:box('栏杆横档',x,X,y,y+.031,h,h+.026,black,g,.004)
@@ -295,7 +311,9 @@ def rail(i,x,X,y,z,t):
         a=x+.01+(X-x-.02)*j/n;w=.014 if j%8==0 else .007
         box('护栏',a-w,a+w,y+.005,y+.024,z+.026,t-.026,black,g,.002)
 rail(2,4.465,8.76,.153,.432,1.145);rail(7,9.025,12.565,.155,.47,1.14)
-rail(11,.52,3.18,.16,.46,1.12);rail(5,9.02,11.28,11.362,.89,1.155)
+if layout.get('fullBalcony'):rail(11,.52,3.18,.153,.432,1.145)
+else:rail(11,.52,3.18,.16,.46,1.12)
+if not layout.get('bedroomSlider'):rail(5,9.02,11.28,11.362,.89,1.155)
 g=group(2,'K15–18 · 餐边柜及竖槽墙')
 F=face(g,E,3.85)
 cabinet(F,'餐边下柜',6.418,8.33,.427,.062,.825,5,lightoak)
@@ -308,8 +326,9 @@ for z in (1.375,1.895,2.465):
     F('板下灯条',6.44,8.32,.258,.275,z-.005,z,glow)
     light('柜内光',(4.075,7.38,z-.018),5,.4,(3.856,7.38,z-.25),(1,.697,.441),g)
 switch(F,8.07,1.16,.152,.04)
-box('格栅底',5.495,7.642,8.371,8.396,.136,2.542,panel,g)
-ribs('格栅竖纹',5.495,7.642,8.356,8.371,.136,2.542,lightoak,g,True,.023)
+panel_end=6.4 if layout.get('openStudy') else 7.642
+box('格栅底',5.495,panel_end,8.371,8.396,.136,2.542,panel,g)
+ribs('格栅竖纹',5.495,panel_end,8.356,8.371,.136,2.542,lightoak,g,True,.023)
 g=group(6,'K10–12 · 次卧通顶柜')
 cabinet(face(g,B,5.2),'次卧柜',.12,1.934,.639,.006,2.266,4,lightoak,True)
 box('柜顶暗槽',.12,1.934,4.59,5.18,2.266,2.575,shadow,g)
@@ -461,11 +480,12 @@ walk=[('餐厅看客厅',(4.86,7.696,1.58),(6.72,.41,1.31),20),
       ('洗漱区看客卫',(8.59,7.73,1.55),(10.66,7.153,1.23),18),
       ('下侧阳台',(3.43,.43,1.55),(.5,.84,1.27),17),
       ('玄关柜',(3.13,6.015,1.48),(2.96,4.75,1.305),12),
-      ('客厅看窗前隔断',(5.276,5.016,1.55),(6.011,1.065,1.314),18),
+      ('客厅看落地窗' if layout.get('openLounge') else '客厅看窗前隔断',(5.276,5.016,1.55),(6.011,1.065,1.314),18),
       ('餐边柜与厨房',(5.82,5.422,1.54),(4.794,8.279,1.385),18),
       ('下侧次卧衣柜',(2.805,1.894,1.53),(1.17,4.798,1.333),18),
       ('主卧入口看主卫',(9.361,4.88,1.54),(12.49,4.972,1.28),18),
       ('主卧背景墙',(9.292,1.987,1.56),(12.54,2.076,1.36),19)]
+if layout.get('lobby'):walk.extend(layout['lobby']['views'])
 def bind(sc,o,i,name):
     sc.timeline_markers.new(name,frame=i).camera=o;sc.frame_end=i
     if i==1:sc.camera=o
@@ -487,6 +507,6 @@ for screen in D.screens:
         a.region_3d.view_perspective='CAMERA';a.region_3d.view_camera_zoom=-3
         a.region_3d.view_location=(6.425,6.6,.95);a.region_3d.view_distance=12.5
 bpy.context.preferences.filepaths.save_version=0
-D.libraries[0].filepath='//../../architecture/shell.blend'
+D.libraries[0].filepath='//shell.blend' if revised else '//../../architecture/shell.blend'
 bpy.ops.wm.save_as_mainfile(filepath=str(OUT),relative_remap=False)
 print(len(I.objects),'个室内对象，关联',[(l.filepath,l.is_missing) for l in D.libraries])

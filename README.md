@@ -2,7 +2,7 @@
 
 从一张平面图开始，用 Blender 按实际尺寸还原住宅，在浏览器中逐房间漫游，后续比较家具布局、装修材料和光照。
 
-**v0.0.5 · [打开三维漫游](https://thomasxu-17.github.io/plan2home/)**　公开网页默认进入样板 01，“装修”显示“暂用样板”。在本机从源码构建后，可以对比毛坯房、样板 01、[装修 01 · 静奢](blender/designs/01-quiet-luxury/design.md)和[装修 02 · 静奢auto](blender/designs/02-quiet-luxury-auto/design.md)。
+**v0.0.5 · [打开三维漫游](https://thomasxu-17.github.io/plan2home/)**　公开网页默认进入样板 01，“装修”显示“暂用样板”。在本机从源码构建后，可以对比毛坯房、样板 01、[样板 02](http://127.0.0.1:4173/?sample02)、[装修 01 · 静奢](blender/designs/01-quiet-luxury/design.md)和[装修 02 · 静奢auto](blender/designs/02-quiet-luxury-auto/design.md)。
 
 ## 一键构建全部装修分支
 
@@ -16,7 +16,7 @@ npm --prefix web run start:all
 
 构建完成后打开[本机预览](http://127.0.0.1:4173/)，可[进入客厅](http://127.0.0.1:4173/?auto)或[直达书房](http://127.0.0.1:4173/?study)。以后双击 [web/start.cmd](web/start.cmd) 或运行 `npm --prefix web start` 即可复用已构建的网页。更新建模源码后再运行一次一键构建。
 
-无需下载模型、工作簿或参考图。Git 只同步[户型毫米值](blender/architecture/dimensions.json)与建模、校验和导出源码。每次构建使用独立目录，原有手工工程和导出副本保持不变。只构建、保留可编辑工程或指定 Blender 路径见[构建说明](web/README.md#从源码构建所有装修分支)。
+无需下载模型、工作簿或参考图。Git 同步[户型毫米值](blender/architecture/dimensions.json)、[样板 02 双梯门厅参数](docs/decisions.md#样板-02-双梯版的源码同步)与建模、校验和导出源码。构建后可[从门厅进入样板 02](http://127.0.0.1:4173/?sample02&lobby)。每次构建使用独立目录，原有手工工程和导出副本保持不变。只构建、保留可编辑工程或指定 Blender 路径见[构建说明](web/README.md#从源码构建所有装修分支)。
 
 ## 漫游与对照
 

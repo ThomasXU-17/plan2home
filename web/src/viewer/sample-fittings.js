@@ -1,6 +1,6 @@
 // 样板 01 的固定柜体、隔断和设备。单位米，X 向右、Y 向图上、Z 向上。
 // 尺寸、分扇与材质按参考画面估算。碰撞边界由漫游数据统一管理。
-export function buildFittings({ box, prism, beam, disc }, openLounge=false) {
+export function buildFittings({ box, prism, beam, disc }, openLounge=false, layout={}) {
   // 柜面横向沿墙展开，深度从背墙向使用者量取。
   function face(direction, back) {
     const xDepth = direction === 'east' || direction === 'west'
@@ -97,10 +97,12 @@ export function buildFittings({ box, prism, beam, disc }, openLounge=false) {
       box('seal', a - r, a + r, y + .005, y + .024, z + .026, top - .026)
     }
   }
-  rail(4.465, 8.76, .153, .432, 1.145)
+  const fullRail = (x, X) => rail(x, X, .153, .432, 1.145)
+  fullRail(4.465, 8.76)
   rail(9.025, 12.565, .155, .47, 1.14)
-  rail(.52, 3.18, .16, .46, 1.12)
-  rail(9.02, 11.28, 11.362, .89, 1.155)
+  if (layout.fullBalcony) fullRail(.52, 3.18)
+  else rail(.52, 3.18, .16, .46, 1.12)
+  if (!layout.bedroomSlider) rail(9.02, 11.28, 11.362, .89, 1.155)
 
   // 餐边柜、层板照明和餐厅格栅。
   const dining = face('east', 3.85)
@@ -114,8 +116,9 @@ export function buildFittings({ box, prism, beam, disc }, openLounge=false) {
     dining('cap', 6.44, 8.32, .258, .275, z - .005, z, 2)
   }
   switches(dining, 8.07, 1.16, .152, .04)
-  box('sill', 5.495, 7.642, 8.371, 8.396, .136, 2.542)
-  ribs('sill', 5.495, 7.642, 8.356, 8.371, .136, 2.542, true, .023)
+  const panelEnd = layout.openStudy ? 6.4 : 7.642
+  box('sill', 5.495, panelEnd, 8.371, 8.396, .136, 2.542)
+  ribs('sill', 5.495, panelEnd, 8.356, 8.371, .136, 2.542, true, .023)
 
   // 次卧与主卧通顶柜、主卧三段式背景及飘窗石台面。
   cabinet(face('south', 5.2), .12, 1.934, .639, .006, 2.266, 4, 'sill', true)

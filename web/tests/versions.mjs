@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { versionTree, studyVersionTree } from '../src/viewer/versions.js'
+import { versionTree, localVersionTree, studyVersionTree } from '../src/viewer/versions.js'
 import { validateTour } from '../src/viewer/model.js'
 
 const shell={id:'shell',kind:'shell',parentId:null,label:'毛坯',create:()=>null}
@@ -31,6 +31,25 @@ test('没有装修时回落到真实样板，不把占位名称当成新节点',
   assert.equal(tree.nodes.length,2)
   assert.equal(tree.shortcut('renovation'),tree.shortcut('sample'))
   assert.equal(tree.shortcut('sample').parent,tree.shortcut('shell'))
+})
+
+test('本机两份样板在毛坯下同级，独立记忆选择，装修分支仍基于样板 01',()=>{
+  const data = new ArrayBuffer(8)
+  for (const tree of [localVersionTree(), studyVersionTree(data,()=>null,{buffer:data,create:()=>null})]) {
+    const first=tree.shortcut('sample'), second=tree.shortcut('sample','sample-02')
+    assert.equal(first.id,'sample')
+    assert.equal(second.label,'样板 02')
+    assert.equal(second.kind,'sample')
+    assert.equal(second.parent,tree.shortcut('shell'))
+    assert.equal(first.level,second.level)
+    assert.notEqual(first.row,second.row)
+    assert.notEqual(second.create(),second.create())
+    assert.equal(tree.shortcut('renovation',second.id),tree.shortcut('renovation'))
+    assert.equal(tree.shortcut('sample','quiet-luxury'),first)
+    for(const node of tree.nodes.filter(n=>n.kind==='renovation')) assert.notEqual(node.parent,second)
+  }
+  assert.deepEqual(versionTree().nodes.map(n=>n.id),['shell','sample'])
+  assert.throws(()=>versionTree([...base,{...sample,id:'sample-02',parentId:'sample'}]),/样板必须/)
 })
 
 test('本机书房从样板分支，切换时复用数据但重建场景，不改变公开清单',()=>{

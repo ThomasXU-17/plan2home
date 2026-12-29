@@ -93,6 +93,10 @@ export const lights = createSettings()
 // 每个灯组共用一个强度。调光只更新 uniform，不增加逐灯阴影和绘制次数。
 export const uniforms = {
   openLounge:{value:false},
+  openStudy:{value:false}, bedroomSlider:{value:false}, fullBalcony:{value:false},
+  courtWindow:{value:new Float32Array(4)},
+  hallBounds:{value:new Float32Array([0,-1,0,-1])},
+  hallLights:{value:new Float32Array(9)},
   roomPower:lights.uniform,
   roomEdges:{value:new Float32Array(zones.flatMap(z => z.slice(0,4)))},
   roomCenters:{value:new Float32Array(zones.flatMap(z => z.slice(4,8)))},
@@ -108,6 +112,10 @@ varying float lampKind;
 `
 export const shader=`
 uniform bool openLounge;
+uniform bool openStudy, bedroomSlider, fullBalcony;
+uniform vec4 courtWindow;
+uniform vec4 hallBounds;
+uniform vec3 hallLights[3];
 uniform vec3 roomPower;
 uniform vec4 roomEdges[12], roomCenters[12], stripEdges[11];
 uniform vec2 roomHeights[12];
@@ -154,10 +162,21 @@ vec3 litSurface(vec3 p,vec3 normalIn,vec3 base,vec3 outdoor,float kind){
   }
   if(max(roomPower.x,max(roomPower.y,roomPower.z))<=0.0)return outdoor;
   if(p.z< -0.012 || p.z>2.801)return outdoor;
+  // 门外共用基础照明开关，避免把户内过道的补光带投在公区地面上。
+  if(betweenEdges(p.xy,hallBounds)>-0.002){
+    float level=0.064;
+    for(int i=0;i<3;i++){
+      vec3 delta=hallLights[i]-p;
+      level+=0.79*downLamp(delta,n);
+      if(n.z< -0.8 && p.z>2.75)level+=0.29*exp(-5.0*length(delta.xy));
+    }
+    return outdoor+base*vec3(1.0,0.94,0.86)*level*roomPower.x;
+  }
   vec3 energy=vec3(0.0);
   // 每个位置仅计算本区的四盏筒灯。门槛取相邻空间的过渡区。
   for(int i=0;i<12;i++){
-    if(openLounge && i==1)continue;
+    // 拆隔断后可保留两组灯槽，只有合并吊顶才跳过原临窗灯区。
+    if(i==1 && roomEdges[0].z==roomEdges[1].z)continue;
     vec4 b=roomEdges[i];
     float edge=betweenEdges(p.xy,b);
     if(edge< -0.002)continue;

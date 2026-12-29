@@ -2,7 +2,7 @@
 
 [返回首页](../README.md) · [决策记录](decisions.md) · [需求表](requirements.md)
 
-当前版本为 **v0.0.5 版本分支与画质切换**。公开网页展示毛坯房和样板 01。新克隆可[一键构建](../web/README.md#从源码构建所有装修分支)这两个节点、[装修 01 · 静奢](../blender/designs/01-quiet-luxury/design.md)的书房和[装修 02 · 静奢auto](../blender/designs/02-quiet-luxury-auto/design.md)的全屋方案。在 Windows 上使用 Blender 5.3.1 重建的三份 GLB 与现有网页副本逐字节一致。其他平台和现场复尺仍待验证。仅创建 v0.0.5 标签时触发对应的 GitHub Release，标签不部署 Pages，也不触发备份。
+当前版本为 **v0.0.5 版本分支与画质切换**。公开网页展示毛坯房和样板 01。新克隆可[一键构建](../web/README.md#从源码构建所有装修分支)这两个节点、同级的[样板 02](../blender/designs/02-delivery/design.md)、[装修 01 · 静奢](../blender/designs/01-quiet-luxury/design.md)的书房和[装修 02 · 静奢auto](../blender/designs/02-quiet-luxury-auto/design.md)的全屋方案。在 Windows 上使用 Blender 5.3.1 重建的三份 GLB 与现有网页副本逐字节一致。其他平台和现场复尺仍待验证。仅创建 v0.0.5 标签时触发对应的 GitHub Release，标签不部署 Pages，也不触发备份。
 
 此前 Git 标签 `v0.0.2` 包含户型核对和毛坯房两个阶段的文档。图纸与尺寸记录沿用原有的 `v0.1.0` 资料编号，方便追溯建模依据。
 

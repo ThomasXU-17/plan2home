@@ -5,7 +5,7 @@ import { loadModel, MAX_MODEL_BYTES, validateTour } from './viewer/model.js'
 import { blocked, controls, setWalkMode } from './viewer/controls.js'
 import { icon, roomIcon } from './components/icons.js'
 import { sunPanel } from './components/sun-panel.js'
-import { versionTree, studyVersionTree } from './viewer/versions.js'
+import { versionTree, localVersionTree, studyVersionTree } from './viewer/versions.js'
 import { branchPanel } from './components/branch-panel.js'
 import { lightingPanel } from './components/lighting-panel.js'
 
@@ -75,11 +75,12 @@ async function loadStudy() {
     return studyVersionTree(data,createRenovation,extra && {buffer:extra,create:createAuto})
   } catch {
     toast('未能读取本机书房模型，装修暂用样板。')
-    return versionTree()
+    return localVersionTree()
   }
 }
-const versions=__STUDY__ ? await loadStudy() : versionTree()
-let indoor, version, lastRenovation, localShell=false
+const versions=__STUDY__ ? await loadStudy() : __LOCAL__ ? localVersionTree() : versionTree()
+const lastVersion=new Map()
+let indoor, version, localShell=false
 const sunlight=sunPanel(day=>{
   indoor?.time(day.period)
   s.daylight=day
@@ -391,7 +392,7 @@ document.onfullscreenchange=()=>{
 if(!document.fullscreenEnabled) show('expand',false)
 function markVersion(node,source,kind) {
   version=node
-  if(node?.kind==='renovation') lastRenovation=node.id
+  if(node && node.kind===kind) lastVersion.set(kind,node.id)
   text('source',source)
   $('source').title=source
   $('source').dataset.fallback=String(kind==='renovation' && node?.kind==='sample')
@@ -426,6 +427,11 @@ function install(group,bytes,source,started,node=null,kind=node?.kind) {
   } : null
   const nextTour=group.userData.tour
   if(node) validateTour(nextTour)
+  // 使用默认视图时按新轮廓居中，保留用户已做的平移或缩放。
+  const centered=pose && s.mode!=='inside' && s.zoom===1 && s.pos.equals(s.mode==='plan'?s.center:s.fit.center)
+  // 旧分支没有门外公区。即使从玄关步行出去，也不能将站位恢复在模型之外。
+  const outside=__LOCAL__ && pose && s.mode==='inside' && version?.id==='sample-02'
+    && s.pos.x<3.65 && s.pos.z<=-6.3 && s.pos.z>=-8.9
   const box=new Box3().setFromObject(group)
   const nextFit=framing(group,box.getCenter(new Vector3()))
   if(!(nextFit.w>0 && nextFit.h>0 && Number.isFinite(nextFit.w+nextFit.h))) throw new Error('场景范围无效')
@@ -436,6 +442,7 @@ function install(group,bytes,source,started,node=null,kind=node?.kind) {
   s.fit=nextFit
   s.finished=delivery
   if(pose && localShell) active=Math.max(0,nextTour.views.findIndex(v=>v.id===tour.views[active].id))
+  if(outside || active>=nextTour.views.length) active=Math.max(0,nextTour.views.findIndex(v=>v.id===3))
   localShell=false
   tour=nextTour
   if(!pose) active=0
@@ -446,7 +453,10 @@ function install(group,bytes,source,started,node=null,kind=node?.kind) {
   makeNavigation()
   select(pose?s.mode:'orbit',active)
   if(pose) {
-    if(s.mode==='inside' && blocked(tour.walls,pose.pos.x,pose.pos.z)){
+    if(centered) pose.pos.copy(s.pos)
+    if(outside) {
+      toast('此版本未建门外公区，已回到玄关。')
+    } else if(s.mode==='inside' && blocked(tour.walls,pose.pos.x,pose.pos.z)){
       toast('此处有新增构件，已回到当前机位。')
     } else Object.assign(s,pose)
   }
@@ -467,7 +477,7 @@ for(const button of all('[data-version]')){
   const kind=button.dataset.version
   if(kind==='renovation' && versions.shortcut(kind).kind==='sample') button.title='装修方案暂用样板'
   button.onclick=()=>{
-    const node=versions.shortcut(kind,lastRenovation)
+    const node=versions.shortcut(kind,lastVersion.get(kind))
     try {
       chooseVersion(node,kind)
     } catch {
@@ -512,6 +522,15 @@ async function boot(){
   try{
     if(__LOCAL__){
       const query=new URLSearchParams(location.search)
+      if(query.has('sample02')) {
+        chooseVersion(versions.shortcut('sample','sample-02'))
+        if(query.has('lobby')) {
+          select('inside',tour.views.findIndex(v=>v.roomId==='R13'))
+          applyWalkMode('wide')
+          fold(true)
+        }
+        return
+      }
       const auto=__AUTO__ && query.has('auto')
       const direct=__STUDY__ && (auto || query.has('study')) &&
         versions.nodes.find(node=>node.id===(auto?'quiet-luxury-auto':'quiet-luxury'))

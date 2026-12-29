@@ -1,4 +1,5 @@
 import { createComparison } from './sample.js'
+import { createSample02 } from './sample-02.js'
 
 // 只登记当前构建允许展示的场景。装修分支另填设计最后修改时间 modifiedAt（含时区）。
 const versions = [
@@ -6,9 +7,17 @@ const versions = [
   { id:'sample', kind:'sample', label:'样板 01', parentId:'shell', create:()=>createComparison(true) },
 ]
 
+// 两套样板都直接来自毛坯。修正版为本机方案，不依赖装修模型是否加载成功。
+export function localVersionTree(renovations=[]) {
+  return versionTree([...versions,
+    { id:'sample-02', kind:'sample', label:'样板 02', parentId:'shell', create:createSample02 },
+    ...renovations,
+  ])
+}
+
 // 仅本机成功读取装修副本后调用。重复切换复用字节，每次重新创建 Three.js 场景。
 export function studyVersionTree(buffer,create,auto) {
-  const entries=[...versions,{
+  const entries=[{
     id:'quiet-luxury', kind:'renovation', label:'装修 01 · 静奢', parentId:'sample',
     modifiedAt:'2026-12-27T23:26:00+08:00', bytes:buffer.byteLength, create:()=>create(buffer),
   }]
@@ -17,7 +26,7 @@ export function studyVersionTree(buffer,create,auto) {
     modifiedAt:'2026-12-29T23:30:22+08:00', bytes:buffer.byteLength+auto.buffer.byteLength,
     create:()=>auto.create(buffer,auto.buffer),
   })
-  return versionTree(entries)
+  return localVersionTree(entries)
 }
 
 export function versionTree(entries=versions) {
@@ -33,7 +42,9 @@ export function versionTree(entries=versions) {
       if(!Number.isFinite(node.time) || !/(Z|[+-]\d\d:\d\d)$/.test(modifiedAt))
         throw new Error('装修版本缺少带时区的修改时间：'+id)
       if(!latest || node.time>latest.time || (node.time===latest.time && id<latest.id)) latest=node
-    } else if(!['shell','sample'].includes(kind) || id!==kind) {
+    } else if(kind==='sample') {
+      if(parentId!=='shell') throw new Error('样板必须基于毛坯房')
+    } else if(kind!=='shell' || id!=='shell') {
       throw new Error('未知版本类型：'+kind)
     }
     index.set(id,node)
@@ -63,9 +74,9 @@ export function versionTree(entries=versions) {
   if(nodes.length!==index.size) throw new Error('版本来源缺失或存在循环')
 
   function shortcut(kind,lastId) {
-    if(kind!=='renovation') return index.get(kind)
     const last=index.get(lastId)
-    return last?.kind==='renovation' ? last : latest ?? sample
+    if(last?.kind===kind && (kind==='sample' || kind==='renovation')) return last
+    return kind==='renovation' ? latest ?? sample : index.get(kind)
   }
   return {nodes,levels,leaves,shortcut}
 }

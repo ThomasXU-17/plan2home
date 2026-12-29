@@ -195,7 +195,7 @@ export function makeWorld(canvas) {
       target.field=surfaceField(model,coarse || gl.getParameter(gl.MAX_3D_TEXTURE_SIZE)<320)
     }
     const {field}=target
-    const reflection=field ? {...mirror.uniforms,roomField:{value:field}} : mirror.uniforms
+    const reflection=field ? {...mirror.uniforms,roomField:{value:field},fieldRange:{value:field.userData.range}} : mirror.uniforms
     model.traverse(o => {
       if (!o.isMesh || o===planWalls) return
       if (o.userData.coatInterior) return o.userData.coatInterior(tex,finishSun)

@@ -1,11 +1,15 @@
 """毛坯主体、室内机位和剖面。只读取同目录中的毫米值，完整构建见 web/README.md。"""
 from pathlib import Path
-import bpy, json, math
+import bpy, json, math, sys
 from mathutils import Vector
 from math import radians, hypot
 
 HERE=Path(__file__).resolve().parent
-DEST=HERE/'shell.blend'
+# 修正版由本机构建传入与网页相同的参数。只在独立方案目录生成主体副本。
+layout=json.loads(sys.argv[sys.argv.index('--sample-02')+1]) if '--sample-02' in sys.argv else {}
+lobby=layout.get('lobby')
+DEST=(HERE.parent/'designs/02-delivery' if layout else HERE)/'shell.blend'
+DEST.parent.mkdir(exist_ok=True)
 if DEST.exists():
     raise FileExistsError(DEST)
 M=json.loads((HERE/'dimensions.json').read_text(encoding='utf8'))
@@ -141,9 +145,12 @@ roomdata=[
 ('R10','洗漱区',rectangle(8900,9950,6400,8100),0),
 ('R11','下侧阳台',[(100,100),(3750,100),(3750,1200),(3300,1200),(3300,1400),(100,1400)],-M['H07']),
 ('R12','上侧连续阳台',deck,-M['H08'])]
+if lobby:
+    roomdata.append(('R13','门厅与电梯间',lobby['floor'],0))
 for id,name,p,z in roomdata:
     m=mat_ext if id in ['R11','R12'] else bathmat if id in ['R08','R09'] else mat_con
     o=solid(id+'  '+name,p,-150 if id=='R12' else -20,z,m,floors,0,{'空间编号':id,'依据':'图1 主段及折段' if id=='R12' else '图3 室内标线','标高为暂估 mm':z})
+    if id=='R13':o['依据']='整层图公共门厅与单户图拼合，按厅面接平，待复尺'
 # grid, start/end along the wall, two faces, openings in local grid coordinates
 CUTS={};SECTIONS=[]
 def wall(label,axis,lo,hi,a,b,cuts=(),col=None):
@@ -171,20 +178,39 @@ def H(label,x1,x2,y1,y2,cuts=(),col=None):wall(label,'X',x1,x2,y1,y2,cuts,col)
 def V(label,y1,y2,x1,x2,cuts=(),col=None):wall(label,'Y',y1,y2,x1,x2,cuts,col)
 def left(key,x):return x+M[key+'-X']
 def down(key,y):return y-M[key+'-X']-M[key+'-W']
-# Upper room band
-H('上侧外墙',3500,12000,11450,11650,[('W01',left('W01',3700)),('D11',left('D11',6400)),('W02',left('W02',9000))])
+# 仅调整当前进程的洞口表。落地窗沿用客厅的竖向尺寸，次卧新移门沿用书房的双轨门。
+upper='W02'
+if layout.get('fullBalcony'):
+    M['W07-S'],M['W07-H']=M['W03-S'],M['W03-H']
+if layout.get('bedroomSlider'):
+    upper='D12'
+    M['D12-W'],M['D12-H']=M['D11-W'],M['D11-H']
+court=layout.get('courtWindow')
+if court:
+    assert 12000<=court['at']<court['at']+court['width']<=12600
+    M['W05-W']=court['width']
+    for key in ('W05','W06'):
+        head=M[key+'-S']+M[key+'-H']
+        M[key+'-S']=layout['bathSill']
+        M[key+'-H']=head-layout['bathSill']
+sliders=('D10','D11','D12')
+H('上侧外墙',3500,12000,11450,11650,[('W01',left('W01',3700)),('D11',left('D11',6400)),(upper,left('W02',9000))])
 V('厨房外墙',8500,11450,3500,3700)
 H('厨房局部折角',3700,3850,8500,8600)
 V('厨房 / 书房',8500,11450,6200,6400)
 V('书房 / 次卧',8100,11450,8800,9000)
-H('餐区上墙',3500,8800,8400,8500,[('D02',left('D02',3700)),('D03',left('D03',6400))])
+if layout.get('openStudy'):
+    H('餐区上墙',3500,6400,8400,8500,[('D02',left('D02',3700))])
+    box('书房入口补平',6400,8800,8400,8500,-20,0,mat_con,floors)
+else:
+    H('餐区上墙',3500,8800,8400,8500,[('D02',left('D02',3700)),('D03',left('D03',6400))])
 V('上侧次卧及客卫外墙',6400,11450,11800,12000,[('W06',down('W06',8100))])
 H('上侧次卧下墙',9000,11800,8100,8200,[('D04',left('D04',9000))])
 V('客卫 / 干区',6400,8100,9950,10050,[('D08',down('D08',8100))])
 V('洗漱区矮柜旁墙',6400,7000,8800,8900)
-H('双卫之间',8800,12800,6200,6400)
+H('双卫之间',8800,12800,6200,6400,[('W05',court['at'])] if court else [])
 V('主卧 / 客厅',100,6200,8800,9000,[('D06',down('D06',6200))])
-V('主卫及主卧右侧',800,6200,12600,12800,[('W05',down('W05',6200))])
+V('主卫及主卧右侧',800,6200,12600,12800,[] if court else [('W05',down('W05',6200))])
 H('主卫下墙',10200,12600,4200,4300)
 V('主卫左墙',4300,6200,10200,10300,[('D07',down('D07',6200))])
 V('飘窗右侧',100,800,12750,12950)
@@ -211,6 +237,19 @@ H('次卧 / 阳台隔断',100,3300,1400,1500,[('D10',left('D10',100))],other)
 H('下侧阳台窗',-100,3850,-100,100,[('W07',left('W07',100))],other)
 H('客厅主窗',3850,8800,-100,100,[('W03',left('W03',3850))])
 
+# 门外使用与本机网页相同的构件表。沿用厨房、玄关和次卧原墙，公区楼板不压入户内。
+if lobby:
+    public=linkgroup('09  门厅与电梯间  [估]',arch)
+    solid('门厅结构板',lobby['slab'],-M['H02']-20,-20,base_mat,public)
+    solid('门厅顶板',lobby['slab'],Z,Z+M['H02'],mat_wall,ceil)
+    surfaces={'wall':mat_wall,'door':wood,'slab':base_mat,'steel':steel,'frame':alu,'seal':seal}
+    for name,kind,x,X,y,Y,z,t,barrier in lobby['parts']:
+        structure=kind=='wall' and t==Z
+        obj=box('公区  '+name,x,X,y,Y,z,t,surfaces[kind],public,0 if t-z<2 else 1,
+                {'依据':'整层图定位，墙厚、门洞与分格暂估'},mat_cap if structure else None)
+        if structure or barrier:
+            SECTIONS.append([x,X,y,Y,z,t,obj.name])
+
 # Window and entry details. Fittings are indicative, interiors remain raw.
 def pivot(n,loc,c):
     o=D.objects.new(n,None);c.objects.link(o);o.location=Vector(loc)/1000;o.empty_display_size=.075
@@ -230,7 +269,7 @@ def fit(k):
     def lite(l,r,d,s,t,par=None):
         part('玻璃',l,r,d-4,d+4,s,t,glass,other if col==other else sashes,0,par)
     if k.startswith('W'):
-        n={'W01':2,'W02':3,'W03':4,'W04':3,'W05':1,'W06':1,'W07':3}[k]
+        n={'W01':2,'W02':3,'W03':4,'W04':3,'W05':1,'W06':1,'W07':4 if layout.get('fullBalcony') else 3}[k]
         part('下框',0,w,-45,45,bot,bot+54)
         part('上框',0,w,-45,45,up-51,up)
         for l,r in [(0,46),(w-46,w)]:part('边框',l,r,-45,45,bot+54,up-51)
@@ -245,7 +284,7 @@ def fit(k):
         for i,(xx,yy) in enumerate(zip(divs,divs[1:])):
             l,r=xx+(46 if xx==0 else 24),yy-(46 if yy==w else 24)
             s,t=bot+54,up-51
-            if k in ('W03','W04') and i in (0,n-1):
+            if (n==4 or k=='W04') and i in (0,n-1):
                 part('横梃',l,r,-42,42,895,933)
                 lite(l,r,0,s,895);s=933
             if i==0 or i==n-1:
@@ -263,7 +302,8 @@ def fit(k):
     part('门槛',48,w-48,-45,45,bot,bot+12)
     if k=='D01':
         for j,(l,r) in enumerate([(50,368),(372,w-50)]):
-            par=pivot('D01  '+('主门扇' if j else '副门扇')+'  [轴位估]',(lo+(r if j else l),mid-35,0),col)
+            outward=j and layout.get('openEntry')
+            par=pivot('D01  '+('主门扇' if j else '副门扇')+'  [轴位估]',(lo+(r if j else l),mid+(33 if outward else -35),0),col)
             part('防盗门',l,r,-33,33,14,up-50,wood,par=par)
             for x in [l+26,r-28]:part('门扇收口',x,x+2,-35,-33,18,up-54,seal,par=par)
             if j:
@@ -274,7 +314,8 @@ def fit(k):
                     lock('把手颈',423,441,52,100,995,1015,steel)
                     lock('把手',423,550,96,114,995,1015,steel)
                     lock('猫眼',743,767,32,41,1490,1514,steel)
-    elif k in ('D10','D11'):
+                if outward:par.rotation_euler.z=-math.pi/2
+    elif k in sliders:
         # Both sliding panels stacked to one side so the opening remains passable.
         for j,d in enumerate((-21,21)):
             l=50+j*25;r=w*.5+12+j*25
@@ -283,7 +324,7 @@ def fit(k):
             for s,t in [(12,66),(up-90,up-48)]:part('横边',l+40,r-40,d-17,d+17,s,t,par=par)
             lite(l+40,r-40,d,66,up-90,par)
 for key in CUTS:
-    if key.startswith('W') or key in ['D01','D09','D10','D11']:fit(key)
+    if key.startswith('W') or key in ('D01','D09') or key in sliders:fit(key)
 guard=[(3500,10650),(1400,10650),(1400,12650),(3650,12650),(3650,13250),(11850,13250),(11850,11650)]
 def span(n,p,q,depth,base,top,m,c,bev=0):
     x,y=p;u,v=q;r=depth/2
@@ -342,7 +383,8 @@ def camera(name,loc,collection,sc,ortho=None,aim=None,lens=20):
     return ob
 def axo(name,delta):
     q=Vector(delta).to_track_quat('Z','Y')
-    coords=[q.inverted()@Vector((x*.001,y*.001,z)) for x,y in foot+deck for z in [0,2.8 if (x,y) in foot else 1.2]]
+    outline=foot+(lobby['slab'] if lobby else [])
+    coords=[q.inverted()@Vector((x*.001,y*.001,z)) for x,y in outline+deck for z in [0,1.2 if (x,y) in deck and (x,y) not in foot else 2.8]]
     lo=Vector([min(c[t] for c in coords) for t in range(3)])
     hi=Vector([max(c[t] for c in coords) for t in range(3)])
     center=q@((lo+hi)*.5)
@@ -357,7 +399,8 @@ def bind(sc,cam,i,title):
 hero=axo('CAM_01  左入户 · 全景',(6.6,-16,27.5))
 bind(S,hero,1,'全屋')
 bind(S,axo('CAM_02  反向看入户',(-12,18,24)),2,'反向')
-bind(S,camera('CAM_03  正俯视',(6.425,6.61,30),cam1,S,16.05),3,'俯视')
+cx=4.55 if lobby else 6.425
+bind(S,camera('CAM_03  正俯视',(cx,6.61,30),cam1,S,18.65 if lobby else 16.05),3,'俯视')
 walk=[
     ('餐厅看客厅',(4.58,7.78,1.58),(6.88,.4,1.3),20),
     ('客厅看餐厅',(8.13,.83,1.58),(5.76,7.71,1.32),19),
@@ -371,15 +414,20 @@ walk=[
     ('主卫',(10.52,4.57,1.55),(12.21,5.69,1.22),16),
     ('洗漱区看客卫',(8.59,7.73,1.55),(11.1,7.37,1.23),18),
     ('下侧阳台',(3.43,.43,1.55),(.5,.84,1.27),17)]
+if lobby:walk.extend(lobby['views'])
 for i,(name,loc,aim,lens) in enumerate(walk,1):
     cam=camera('CAM_IN_%02d  '%i+name,loc,cam2,INS,aim=aim,lens=lens)
     bind(INS,cam,i,name)
 S['说明']='第1帧全景，第2帧反向，第3帧俯视。02 场景带顶板。'
-INS['说明']='帧 1 至 12 切换机位。日光为示意，朝向待核。'
+INS['说明']=f'帧 1 至 {len(walk)} 切换机位。日光为示意，朝向待核。'
 PLAN['说明']='生成时的水平剖面快照。门窗和高度均暂估。模型修改后需更新剖面。'
 arch['基准']='图3室内 + 图1上阳台  /  未实测'
 arch['坐标']='X 右，Y 图上，Z 向上。Z=0 厅面，北向待核。'
 arch['参数']='dimensions.json · 毫米，交付前暂估'
+if layout:
+    arch['基准']='样板 02 · 屋主标注修正，洞口尺寸暂估'
+    arch['参数']=json.dumps(layout,ensure_ascii=False)
+    arch['坐标']='X 向东，Y 向北，Z 向上。Z=0 厅面，主卫北窗朝背阴天井。'
 def view_init():
     bpy.context.window.scene=S
     for sc in [S,INS,PLAN]:
@@ -408,11 +456,12 @@ slate=ink('墙体','283840');fg=ink('文字','1B3338');sub=ink('标注','3D6064'
 accent=ink('入口','C05832');dim=ink('细线','78989B');paper=ink('纸张','FAFAF7')
 roomcolor=ink('房间','F1EBE2');common=ink('公区','F9F1DE')
 wet=ink('湿区','DFEDF1');outside=ink('阳台','DCEBE3');guide=ink('玻璃','52828B')
-box('图纸背景',-4500,18000,-4000,17000,-60,-55,paper,notation)
+box('图纸背景',-6000 if lobby else -4500,18000,-4800 if lobby else -4000,17000,-60,-55,paper,notation)
 for key,name,poly,z in roomdata:
-    col=common if key in ('R01','R02') else wet if key in ('R08','R09','R10') else outside if key in ('R11','R12') else roomcolor
+    col=common if key in ('R01','R02') else wet if key in ('R08','R09','R10','R13') else outside if key in ('R11','R12') else roomcolor
     solid(key+'  平面范围',poly,-10,0,col,notation)
 box('飘窗平面',9000,12750,100,700,0,3,wet,notation)
+if layout.get('openStudy'):box('书房入口平面',6400,8800,8400,8500,-10,0,common,notation)
 for x1,x2,y1,y2,z1,z2,name in SECTIONS:
     if z1<=1100<z2:box('截面  '+name,x1,x2,y1,y2,10,20,slate,notation)
 for p,q in zip(guard,guard[1:]):span('栏杆',p,q,52,10,18,guide,notation)
@@ -428,9 +477,13 @@ for key,(ax,l,r,a,b,s,t) in CUTS.items():
         for u in [l+10,r-10]:line(xy(u,a),xy(u,b),20,guide)
     else:
         solid('门口  '+key,[xy(l,a),xy(r,a),xy(r,b),xy(l,b)],-10,0,roomcolor,notation)
-        if key in ['D10','D11']:
+        if key in sliders:
             for j in (0,1):line(xy(l+32*j,(a+b)/2-23+46*j),xy((l+r)/2+32*j,(a+b)/2-23+46*j),30,guide)
-        if key=='D01':line(xy(l,(a+b)/2),xy(r,(a+b)/2),62,accent)
+        if key=='D01':
+            if layout.get('openEntry'):
+                line((l,6300),(l+368,6300),62,accent)
+                line((r-83,6333),(r-83,7111),66,accent)
+            else:line(xy(l,(a+b)/2),xy(r,(a+b)/2),62,accent)
 bpy.context.window.scene=PLAN
 # 只用 Blender 内置字形，房间编号与中文空间名称可在场景集合中对照。
 textobjs=[]
@@ -449,13 +502,21 @@ for j,(x,y,w) in enumerate(labels,1):
     label(f'{width} x {height}',x,y-283,w,168,sub)
 label('R12',2460,11750,1000,245);label('2250 x 2100',2460,11420,1420,168,sub)
 label('W04',10860,390,1400,184,sub);label('D11',7520,11870,1500,154,sub)
+if 'D12' in CUTS:label('D12',10150,11870,1500,154,sub)
 label('D01',2850,7470,1280,280,accent)
 line((2850,7170),(2850,6750),38,accent)
 solid('入户箭头',[(2710,6800),(2990,6800),(2850,6580)],32,34,accent,notation)
-label('PLAN2HOME',-65,9870,2850,195,sub,'LEFT')
-label('Floor plan',-65,9250,2900,446,fg,'LEFT')
-label('Estimated dimensions (mm)',-65,8680,2800,205,sub,'LEFT')
-line((-65,8300),(3070,8300),19,sub)
+if lobby:
+    label('R13',0,7060,1000,266)
+    for name,kind,x,X,y,Y,*_ in lobby['parts']:
+        if name.endswith('停靠面'):
+            line((x,y),(X,Y),19,dim)
+            line((x,Y),(X,y),19,dim)
+tx,ty=(-3730,2320) if lobby else (-65,8300)
+label('PLAN2HOME',tx,ty+1570,2850,195,sub,'LEFT')
+label('Floor plan',tx,ty+950,2900,446,fg,'LEFT')
+label('Estimated dimensions (mm)',tx,ty+380,2800,205,sub,'LEFT')
+line((tx,ty),(tx+3135,ty),19,sub)
 for y,left,right in [(-475,0,12850),(13690,1350,11900)]:
     mid=(left+right)/2
     line((left,y),(mid-570,y),13);line((mid+570,y),(right,y),13)
@@ -475,7 +536,7 @@ for o,w,h in textobjs:
     bpy.data.objects.remove(o,do_unlink=True)
 for f in list(D.curves):
     if not f.users:D.curves.remove(f)
-camera('CAM_PLAN  剖面标注',(6.425,6.165,30),notation,PLAN,16.27)
+camera('CAM_PLAN  剖面标注',(cx,6.165,30),notation,PLAN,20.0 if lobby else 16.27)
 view_init()
 note=D.texts.new('使用说明.txt')
 note.write('Plan2Home  |  交付前毛坯房\n\n切换窗口顶部的场景，数字为时间轴帧号。\n01  第1帧全景  /  第2帧背面  /  第3帧俯视\n02  带天花板的室内机位\n'+'\n'.join(f'{j:02d}  {v[0]}' for j,v in enumerate(walk,1))+'\n03  水平剖面静态快照\n\n数字键盘0进出相机。F12出图。原图方向未旋转，净高、门窗、墙厚及栏杆均暂估。主体与顶板独立，02与01共享主体。')

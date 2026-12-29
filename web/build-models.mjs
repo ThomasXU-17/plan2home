@@ -13,10 +13,11 @@ const delivery = 'blender/designs/01-delivery'
 const study = 'blender/designs/01-quiet-luxury'
 const auto = 'blender/designs/02-quiet-luxury-auto'
 const exporter = 'scripts/export/export-web.py'
+const checkSample02 = 'scripts/quality/verify-sample-02.py'
 
 // 明确列出输入，禁止整目录复制。这里不读取工作簿、手工工程或旧导出文件。
 const inputs = [
-  exporter, architecture + '/build.py', architecture + '/dimensions.json', delivery + '/build.py',
+  exporter, checkSample02, architecture + '/build.py', architecture + '/dimensions.json', delivery + '/build.py',
   study + '/chair.py', study + '/flora.py', auto + '/living.py', auto + '/bedrooms.py',
   ...[study, auto].flatMap(dir => ['build.py', 'verify.py', 'export.py'].map(name => dir + '/' + name)),
 ]
@@ -56,25 +57,29 @@ function run(exe, args, cwd) {
   if (result.status !== 0) throw Error('子进程失败，退出状态 ' + (result.status ?? result.signal))
 }
 
-function generate(blender, dir) {
+function generate(blender, dir, layout02) {
   for (const file of inputs) {
     const target = join(dir, file)
     mkdirSync(dirname(target), { recursive: true })
     copyFileSync(join(root, file), target)
   }
-  function step(title, input, ...scripts) {
+  function step(title, input, scripts, args=[]) {
     console.log('\n▶ ' + title)
     run(blender, ['--background', '--factory-startup', '--disable-autoexec',
       ...(input ? [input] : []), '--python-exit-code', '1',
-      ...scripts.flatMap(script => ['--python', script])], dir)
+      ...scripts.flatMap(script => ['--python', script]), ...args], dir)
   }
-  step('毛坯主体', null, architecture + '/build.py')
-  step('导出毛坯', architecture + '/shell.blend', exporter)
-  step('样板 01', null, delivery + '/build.py')
-  step('装修 01 · 静奢', delivery + '/main.blend', study + '/build.py')
-  step('校验并导出书房', study + '/main.blend', study + '/verify.py', study + '/export.py')
-  step('装修 02 · 静奢auto', study + '/main.blend', auto + '/build.py')
-  step('校验并导出全屋', auto + '/main.blend', auto + '/verify.py', auto + '/export.py')
+  step('毛坯主体', null, [architecture + '/build.py'])
+  step('导出毛坯', architecture + '/shell.blend', [exporter])
+  step('样板 01', null, [delivery + '/build.py'])
+  const revised = ['--', '--sample-02']
+  step('样板 02 · 独立主体', null, [architecture + '/build.py'], [...revised, JSON.stringify(layout02)])
+  step('样板 02 · 饰面及设备', null, [delivery + '/build.py'], revised)
+  step('复核样板 02', 'blender/designs/02-delivery/main.blend', [checkSample02])
+  step('装修 01 · 静奢', delivery + '/main.blend', [study + '/build.py'])
+  step('校验并导出书房', study + '/main.blend', [study + '/verify.py', study + '/export.py'])
+  step('装修 02 · 静奢auto', study + '/main.blend', [auto + '/build.py'])
+  step('校验并导出全屋', auto + '/main.blend', [auto + '/verify.py', auto + '/export.py'])
 }
 
 // 用实际网页加载器验证导出物。仅有文件存在不能保证装修分支可用。
@@ -87,14 +92,20 @@ async function verify(models) {
   const tree = studyVersionTree(read('renovation/study'), createRenovation, {
     buffer: read('renovation/auto'), create: createAuto,
   })
-  assert.deepEqual(tree.nodes.map(n => n.id), ['shell', 'sample', 'quiet-luxury', 'quiet-luxury-auto'])
+  assert.deepEqual(tree.nodes.map(n => n.id), ['shell', 'sample', 'quiet-luxury', 'quiet-luxury-auto', 'sample-02'])
+  assert.equal(tree.shortcut('sample','sample-02').parent,tree.shortcut('shell'))
   const { floors, views } = shell.userData.tour
   assert.equal(floors.length, 12)
   assert.equal(views.length, 12)
   for (const node of tree.nodes) {
     const { tour, tv } = node.create().userData
-    assert.equal(tour.floors.length, floors.length)
-    assert.equal(tour.views.length, 18)
+    const lobby = node.id === 'sample-02'
+    assert.equal(tour.floors.length, floors.length + (lobby ? 1 : 0))
+    assert.equal(tour.views.length, lobby ? 20 : 18)
+    if (lobby) {
+      assert.equal(tour.floors.at(-1).id, 'R13')
+      assert.deepEqual(tour.views.slice(18).map(v=>v.roomId), ['R13','R13'])
+    }
     for (const floor of floors) {
       assert.deepEqual(tour.floors.find(f => f.id === floor.id)?.polygon, floor.polygon, floor.id)
     }
@@ -120,7 +131,8 @@ async function main() {
   mkdirSync(cache, { recursive: true })
   const work = mkdtempSync(join(cache, 'models-'))
   try {
-    generate(blender, work)
+    const { layout02 } = await import('./src/viewer/sample-02.js')
+    generate(blender, work, layout02)
     const models = join(work, 'web/public/models')
     await verify(models)
     process.env.PLAN2HOME_MODELS_DIR = models
@@ -129,7 +141,7 @@ async function main() {
       const output = join(web, 'dist-local', file.split('/').at(-1))
       assert.ok(readFileSync(output).equals(readFileSync(join(models, file))), '打包后文件不匹配 ' + file)
     }
-    console.log('四个分支已生成到 web/dist-local，运行 npm --prefix web start 可预览。')
+    console.log('五个分支已生成到 web/dist-local，运行 npm --prefix web start 可预览。')
   } finally {
     // 仅清理本次由 mkdtemp 创建的目录，不改动原工程和手工导出物。
     if (values['keep-projects']) console.log('本次独立工程目录', work)

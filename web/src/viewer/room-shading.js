@@ -71,8 +71,8 @@ float p2hLivingAO(vec3 p, vec3 n) {
   float eastDoor = max(p2hContact(p.y - 5.05, 0.76), p2hContact(p.y - 7.55, 0.91));
   float dx = min(mix(1.0, west, wall), mix(east, 1.0, eastDoor));
   float back = 8.39 - p.y;
-  float opening = p2hArea(p.xy, vec4(4.49, 8.03, 5.41, 8.5), 0.15)
-                + p2hArea(p.xy, vec4(7.74, 8.03, 8.56, 8.5), 0.15);
+  vec4 study = openStudy ? vec4(6.4, 8.03, 8.8, 8.5) : vec4(7.74, 8.03, 8.56, 8.5);
+  float opening = p2hArea(p.xy, vec4(4.49, 8.03, 5.41, 8.5), 0.15) + p2hArea(p.xy, study, 0.15);
   float dy = min(p.y - 0.103, mix(back, 1.0, opening));
   float ao = p2hCorner(n, dx, dy, min(p.z - 0.004, 2.545 - p.z));
   if (p.x < 4.60 && p.y > 6.07) {
